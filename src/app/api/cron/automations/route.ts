@@ -1,4 +1,4 @@
-// Setup: crontab -e → */15 * * * * curl -s "http://localhost:3000/api/cron/automations?secret=ADMIN_PASSWORD_VALUE"
+// Lancé toutes les 15 min par /root/taches-smartlife.sh (mot de passe dans un en-tête, jamais dans la commande).
 //
 // This endpoint processes the automation queue and sends pending emails.
 // Call every 15 minutes via cron.
@@ -65,7 +65,7 @@ function getSubjectAndBody(
 }
 
 export async function GET(req: NextRequest) {
-  const secret = req.nextUrl.searchParams.get("secret");
+  const secret = req.headers.get("x-admin-password") ?? req.nextUrl.searchParams.get("secret");
   if (!secret || secret !== process.env.ADMIN_PASSWORD) {
     return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
   }
