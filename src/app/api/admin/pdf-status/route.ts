@@ -6,7 +6,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
-  const password = searchParams.get("password");
+  const password = (req.headers.get("x-admin-password") ?? searchParams.get("password"));
   const ebookId = searchParams.get("ebookId");
 
   if (password !== ADMIN_PASSWORD) {

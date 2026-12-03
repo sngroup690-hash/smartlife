@@ -1,12 +1,12 @@
 ﻿"use client";
+import { mdpAdmin } from "@/lib/admin-client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { CertificateRecord, CertificateConfig } from "@/lib/certificate-types";
 import { DEFAULT_CERT_CONFIG } from "@/lib/certificate-types";
 
-const ADMIN_PW = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
-const H = { "Content-Type": "application/json", "x-admin-password": ADMIN_PW };
+const H = { "Content-Type": "application/json", "x-admin-password": mdpAdmin() };
 
 export default function AdminCertificatesPage() {
   const [certs, setCerts] = useState<CertificateRecord[]>([]);
@@ -23,8 +23,8 @@ export default function AdminCertificatesPage() {
 
   async function loadAll() {
     const [certsRes, cfgRes] = await Promise.all([
-      fetch("/api/admin/certificates", { headers: { "x-admin-password": ADMIN_PW } }),
-      fetch("/api/admin/certificates/config", { headers: { "x-admin-password": ADMIN_PW } }),
+      fetch("/api/admin/certificates", { headers: { "x-admin-password": mdpAdmin() } }),
+      fetch("/api/admin/certificates/config", { headers: { "x-admin-password": mdpAdmin() } }),
     ]);
     setCerts(await certsRes.json());
     setConfig(await cfgRes.json());

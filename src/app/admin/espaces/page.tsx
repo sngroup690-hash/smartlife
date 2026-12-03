@@ -1,4 +1,5 @@
 ﻿"use client";
+import { mdpAdmin, verifierAdmin } from "@/lib/admin-client";
 
 import { useState, useEffect, useRef } from "react";
 import {
@@ -7,12 +8,11 @@ import {
 } from "lucide-react";
 import { useAccompagnementStore, EspacePersonnalise } from "@/lib/accompagnement-store";
 
-const ADMIN_PASSWORD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
 
 async function syncEspacesApi(espacesList: EspacePersonnalise[]) {
   await fetch("/api/admin/sync-espaces", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-admin-password": ADMIN_PASSWORD },
+    headers: { "Content-Type": "application/json", "x-admin-password": mdpAdmin() },
     body: JSON.stringify({ espaces: espacesList }),
   }).catch(() => {});
 }
@@ -39,7 +39,7 @@ function EspaceImageButton({
       fd.append("file", file);
       const res = await fetch("/api/admin/upload-cover", {
         method: "POST",
-        headers: { "x-admin-password": ADMIN_PASSWORD },
+        headers: { "x-admin-password": mdpAdmin() },
         body: fd,
       });
       const json = await res.json();
@@ -379,7 +379,7 @@ export default function AdminEspacesPage() {
     setSavingSecteurs(true);
     await fetch("/api/admin/secteurs", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-admin-password": ADMIN_PASSWORD },
+      headers: { "Content-Type": "application/json", "x-admin-password": mdpAdmin() },
       body: JSON.stringify({ secteurs: list }),
     }).catch(() => {});
     setSavingSecteurs(false);
@@ -401,8 +401,10 @@ export default function AdminEspacesPage() {
 
   function login(e: React.FormEvent) {
     e.preventDefault();
-    if (pwd === ADMIN_PASSWORD) { setAuthed(true); setPwdError(false); }
-    else setPwdError(true);
+    void verifierAdmin(pwd).then((ok) => {
+      if (ok) { setAuthed(true); setPwdError(false); }
+      else setPwdError(true);
+    });
   }
 
   if (!authed) {
@@ -449,7 +451,7 @@ export default function AdminEspacesPage() {
   async function syncEspaces(espacesList: EspacePersonnalise[]) {
     await fetch("/api/admin/sync-espaces", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-admin-password": ADMIN_PASSWORD },
+      headers: { "Content-Type": "application/json", "x-admin-password": mdpAdmin() },
       body: JSON.stringify({ espaces: espacesList }),
     }).catch(() => {});
   }
@@ -512,7 +514,7 @@ export default function AdminEspacesPage() {
               setSyncing(true);
               await fetch("/api/admin/sync-espaces", {
                 method: "POST",
-                headers: { "Content-Type": "application/json", "x-admin-password": ADMIN_PASSWORD },
+                headers: { "Content-Type": "application/json", "x-admin-password": mdpAdmin() },
                 body: JSON.stringify({ espaces: store.espaces }),
               }).catch(() => {});
               setSyncing(false);

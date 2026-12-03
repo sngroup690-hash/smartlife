@@ -27,7 +27,7 @@ function groupCount<T>(arr: T[], getKey: (t: T) => string): Record<string, numbe
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
-  const password = searchParams.get("password") || "";
+  const password = (req.headers.get("x-admin-password") ?? searchParams.get("password")) || "";
   if (password !== ADMIN_PASSWORD) {
     return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
   }

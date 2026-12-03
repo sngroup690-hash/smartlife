@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const pwd = req.nextUrl.searchParams.get("password");
+  const pwd = (req.headers.get("x-admin-password") ?? req.nextUrl.searchParams.get("password"));
   if (pwd !== ADMIN_PASSWORD) {
     return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
   }
@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const pwd = req.nextUrl.searchParams.get("password");
+  const pwd = (req.headers.get("x-admin-password") ?? req.nextUrl.searchParams.get("password"));
   const id = req.nextUrl.searchParams.get("id");
   if (pwd !== ADMIN_PASSWORD) {
     return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
@@ -105,7 +105,7 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const pwd = req.nextUrl.searchParams.get("password");
+  const pwd = (req.headers.get("x-admin-password") ?? req.nextUrl.searchParams.get("password"));
   const id = req.nextUrl.searchParams.get("id");
   if (pwd !== ADMIN_PASSWORD) {
     return NextResponse.json({ error: "Non autorisé." }, { status: 401 });

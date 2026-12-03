@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 function auth(req: NextRequest): boolean {
   const h = req.headers.get("x-admin-password");
-  const q = req.nextUrl.searchParams.get("password");
+  const q = (req.headers.get("x-admin-password") ?? req.nextUrl.searchParams.get("password"));
   return isValidAdminPassword(h) || isValidAdminPassword(q);
 }
 

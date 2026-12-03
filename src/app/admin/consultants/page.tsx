@@ -1,9 +1,9 @@
 ﻿"use client";
+import { mdpAdmin, verifierAdmin } from "@/lib/admin-client";
 
 import { useState, useEffect } from "react";
 import { Plus, Pencil, Trash2, ToggleLeft, ToggleRight, Lock, Save, X, Loader2, RefreshCw } from "lucide-react";
 
-const ADMIN_PASSWORD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
 const inputCls = "w-full px-4 py-3 bg-white/5 border border-white/20 rounded-xl text-white placeholder-gray-600 focus:outline-none focus:border-[#E8B800] transition-colors text-sm";
 const labelCls = "block text-gray-400 text-sm mb-2";
 
@@ -170,7 +170,7 @@ export default function AdminConsultantsPage() {
     setLoading(true);
     try {
       const [rC, rE] = await Promise.all([
-        fetch(`/api/admin/consultants?password=${ADMIN_PASSWORD}`).then((r) => r.json()),
+        fetch(`/api/admin/consultants?password=${mdpAdmin()}`).then((r) => r.json()),
         fetch("/api/espaces").then((r) => r.json()),
       ]);
       setConsultants((rC.consultants ?? []).sort(
@@ -189,8 +189,10 @@ export default function AdminConsultantsPage() {
 
   function login(e: React.FormEvent) {
     e.preventDefault();
-    if (pwd === ADMIN_PASSWORD) { setAuthed(true); setPwdError(false); }
-    else setPwdError(true);
+    void verifierAdmin(pwd).then((ok) => {
+      if (ok) { setAuthed(true); setPwdError(false); }
+      else setPwdError(true);
+    });
   }
 
   if (!authed) {
@@ -236,7 +238,7 @@ export default function AdminConsultantsPage() {
   async function handleAjouter(form: FormData) {
     setSaving(true);
     try {
-      const r = await fetch(`/api/admin/consultants?password=${ADMIN_PASSWORD}`, {
+      const r = await fetch(`/api/admin/consultants?password=${mdpAdmin()}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -264,7 +266,7 @@ export default function AdminConsultantsPage() {
   async function handleModifier(id: string, form: FormData) {
     setSaving(true);
     try {
-      const r = await fetch(`/api/admin/consultants?password=${ADMIN_PASSWORD}`, {
+      const r = await fetch(`/api/admin/consultants?password=${mdpAdmin()}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -291,7 +293,7 @@ export default function AdminConsultantsPage() {
   }
 
   async function handleToggleActif(c: ConsultantServer) {
-    const r = await fetch(`/api/admin/consultants?password=${ADMIN_PASSWORD}`, {
+    const r = await fetch(`/api/admin/consultants?password=${mdpAdmin()}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: c.id, actif: !c.actif }),
@@ -302,7 +304,7 @@ export default function AdminConsultantsPage() {
   }
 
   async function handleSupprimer(id: string) {
-    const r = await fetch(`/api/admin/consultants?password=${ADMIN_PASSWORD}&id=${id}`, { method: "DELETE" });
+    const r = await fetch(`/api/admin/consultants?password=${mdpAdmin()}&id=${id}`, { method: "DELETE" });
     if (r.ok) {
       setConsultants((prev) => prev.filter((c) => c.id !== id));
       setConfirmDelete(null);

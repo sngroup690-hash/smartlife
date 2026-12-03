@@ -1,4 +1,5 @@
 ﻿"use client";
+import { verifierAdmin } from "@/lib/admin-client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
@@ -66,8 +67,10 @@ export default function AdminPacksPage() {
 
   function handleAuth(e: React.FormEvent) {
     e.preventDefault();
-    if (password === (process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "")) setAuthed(true);
-    else setAuthError("Mot de passe incorrect.");
+    void verifierAdmin(password).then((ok) => {
+      if (ok) setAuthed(true);
+      else setAuthError("Mot de passe incorrect.");
+    });
   }
 
   if (!authed) {

@@ -27,7 +27,7 @@ async function write(cfg: GatewayConfig) {
 }
 
 function auth(req: NextRequest) {
-  const pwd = req.nextUrl.searchParams.get("password") || req.headers.get("x-admin-password");
+  const pwd = (req.headers.get("x-admin-password") ?? req.nextUrl.searchParams.get("password")) || req.headers.get("x-admin-password");
   return pwd === ADMIN_PASSWORD;
 }
 

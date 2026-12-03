@@ -30,7 +30,7 @@ async function writeLinks(links: PaymentLink[]) {
 }
 
 function auth(req: NextRequest): boolean {
-  const pw = req.nextUrl.searchParams.get("password") ||
+  const pw = (req.headers.get("x-admin-password") ?? req.nextUrl.searchParams.get("password")) ||
     req.headers.get("x-admin-password");
   return pw === ADMIN_PASSWORD;
 }

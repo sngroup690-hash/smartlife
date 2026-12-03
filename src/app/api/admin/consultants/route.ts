@@ -39,7 +39,7 @@ async function writeConsultants(data: ConsultantServer[]): Promise<void> {
 }
 
 function auth(req: NextRequest): boolean {
-  return req.nextUrl.searchParams.get("password") === ADMIN_PASSWORD;
+  return (req.headers.get("x-admin-password") ?? req.nextUrl.searchParams.get("password")) === ADMIN_PASSWORD;
 }
 
 export async function GET(req: NextRequest) {

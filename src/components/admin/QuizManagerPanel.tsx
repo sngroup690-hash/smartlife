@@ -1,10 +1,10 @@
 "use client";
+import { mdpAdmin } from "@/lib/admin-client";
 
 import { useState, useEffect } from "react";
 import { Plus, Trash2, Save, CheckCircle, Loader2, ChevronDown } from "lucide-react";
 import type { QuizQuestion, ModuleQuiz } from "@/lib/quiz-store";
 
-const ADMIN_PASSWORD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
 
 function genId() {
   return `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -179,7 +179,7 @@ export function QuizManagerPanel({ formationId }: { formationId: string }) {
         .filter(([, qs]) => qs.length > 0)
         .map(([moduleId, questions]) => ({ moduleId, questions }));
 
-      await fetch(`/api/formation/${formationId}/quiz?password=${ADMIN_PASSWORD}`, {
+      await fetch(`/api/formation/${formationId}/quiz?password=${mdpAdmin()}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ modules: modulesPayload }),

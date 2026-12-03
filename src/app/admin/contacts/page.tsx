@@ -1,10 +1,10 @@
 ﻿"use client";
+import { mdpAdmin, verifierAdmin } from "@/lib/admin-client";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Mail, ArrowLeft, RefreshCw, Trash2, CheckCircle } from "lucide-react";
 
-const ADMIN_PWD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
 
 type ContactMessage = {
   id: string;
@@ -33,8 +33,10 @@ export default function AdminContactsPage() {
 
   function handleAuth(e: React.FormEvent) {
     e.preventDefault();
-    if (password === ADMIN_PWD) setAuthed(true);
-    else setAuthError("Mot de passe incorrect.");
+    void verifierAdmin(password).then((ok) => {
+      if (ok) setAuthed(true);
+      else setAuthError("Mot de passe incorrect.");
+    });
   }
 
   if (!authed) {
@@ -80,7 +82,7 @@ function ContactsPanel() {
     setError("");
     try {
       const res = await fetch("/api/contact", {
-        headers: { "x-admin-password": ADMIN_PWD },
+        headers: { "x-admin-password": mdpAdmin() },
       });
       const data = await res.json();
       if (Array.isArray(data)) {

@@ -1,10 +1,10 @@
 ﻿"use client";
+import { mdpAdmin } from "@/lib/admin-client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { SocialProofConfig, FakeNotif } from "@/app/api/admin/social-proof/route";
 
-const ADMIN_PW = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
 
 const EMPTY_NOTIF: Omit<FakeNotif, "id"> = {
   type: "purchase",
@@ -24,7 +24,7 @@ export default function SocialProofAdminPage() {
 
   useEffect(() => {
     fetch("/api/admin/social-proof", {
-      headers: { "x-admin-password": ADMIN_PW },
+      headers: { "x-admin-password": mdpAdmin() },
     })
       .then((r) => r.json())
       .then(setConfig);
@@ -39,7 +39,7 @@ export default function SocialProofAdminPage() {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-admin-password": ADMIN_PW,
+        "x-admin-password": mdpAdmin(),
       },
       body: JSON.stringify(updated),
     });
@@ -55,7 +55,7 @@ export default function SocialProofAdminPage() {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
-        "x-admin-password": ADMIN_PW,
+        "x-admin-password": mdpAdmin(),
       },
       body: JSON.stringify({ action, notif }),
     });

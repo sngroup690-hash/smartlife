@@ -1,4 +1,5 @@
 ﻿"use client";
+import { mdpAdmin } from "@/lib/admin-client";
 
 import { useState, useEffect, useRef } from "react";
 import {
@@ -8,7 +9,6 @@ import {
 import { uploadWithProgress } from "@/lib/upload-with-progress";
 import { UploadProgressBar } from "@/components/admin/UploadProgressBar";
 
-const ADMIN_PASSWORD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
 
 type UploadStatus = "idle" | "uploading" | "done" | "error";
 
@@ -124,8 +124,8 @@ export function VideoManagerPanel({ formationId }: { formationId: string }) {
       setLoading(true);
       try {
         const [videosRes, uploadedRes] = await Promise.all([
-          fetch("/api/admin/formation-videos", { headers: { "x-admin-password": ADMIN_PASSWORD } }),
-          fetch(`/api/admin/upload-video?formationId=${encodeURIComponent(formationId)}`, { headers: { "x-admin-password": ADMIN_PASSWORD } }),
+          fetch("/api/admin/formation-videos", { headers: { "x-admin-password": mdpAdmin() } }),
+          fetch(`/api/admin/upload-video?formationId=${encodeURIComponent(formationId)}`, { headers: { "x-admin-password": mdpAdmin() } }),
         ]);
         const videosData = await videosRes.json();
         const uploadedData = await uploadedRes.json();
@@ -161,7 +161,7 @@ export function VideoManagerPanel({ formationId }: { formationId: string }) {
     try {
       await fetch("/api/admin/formation-videos", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-admin-password": ADMIN_PASSWORD },
+        headers: { "Content-Type": "application/json", "x-admin-password": mdpAdmin() },
         body: JSON.stringify({
           formationId,
           modules: mods.map((m) => ({
@@ -273,7 +273,7 @@ export function VideoManagerPanel({ formationId }: { formationId: string }) {
       const res = await uploadWithProgress(
         "/api/admin/upload-video",
         fd,
-        { "x-admin-password": ADMIN_PASSWORD },
+        { "x-admin-password": mdpAdmin() },
         (pct) => updateVideo(modId, leconId, vidId, { uploadProgress: pct }),
       );
       const json = await res.data() as { success?: boolean };

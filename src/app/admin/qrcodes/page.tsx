@@ -1,4 +1,5 @@
 ﻿"use client";
+import { mdpAdmin, verifierAdmin } from "@/lib/admin-client";
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
@@ -11,7 +12,6 @@ import { ebooks as staticEbooks } from "@/lib/data";
 import { FORMATIONS as staticFormations } from "@/lib/formations-data";
 
 const SITE = "https://smartlifecm.com";
-const ADMIN_PWD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -107,8 +107,10 @@ export default function AdminQRCodesPage() {
 
   function handleAuth(e: React.FormEvent) {
     e.preventDefault();
-    if (password === ADMIN_PWD) setAuthed(true);
-    else setAuthError("Mot de passe incorrect.");
+    void verifierAdmin(password).then((ok) => {
+      if (ok) setAuthed(true);
+      else setAuthError("Mot de passe incorrect.");
+    });
   }
 
   if (!authed) {
@@ -170,11 +172,11 @@ function QRCodesAdmin() {
     async function fetchAll() {
       try {
         const [dynEbooks, dynFormations, svcs, packs, ressources] = await Promise.all([
-          fetch("/api/admin/sync-ebooks", { headers: { "x-admin-password": ADMIN_PWD } }).then((r) => r.json()).catch(() => ({ ebooks: [] })),
-          fetch("/api/admin/sync-formations", { headers: { "x-admin-password": ADMIN_PWD } }).then((r) => r.json()).catch(() => ({ formations: [] })),
-          fetch("/api/admin/services", { headers: { "x-admin-password": ADMIN_PWD } }).then((r) => r.json()).catch(() => []),
-          fetch(`/api/admin/packs?password=${ADMIN_PWD}`).then((r) => r.json()).catch(() => ({ packs: [] })),
-          fetch(`/api/admin/ressources-gratuites?password=${ADMIN_PWD}`).then((r) => r.json()).catch(() => ({ ressources: [] })),
+          fetch("/api/admin/sync-ebooks", { headers: { "x-admin-password": mdpAdmin() } }).then((r) => r.json()).catch(() => ({ ebooks: [] })),
+          fetch("/api/admin/sync-formations", { headers: { "x-admin-password": mdpAdmin() } }).then((r) => r.json()).catch(() => ({ formations: [] })),
+          fetch("/api/admin/services", { headers: { "x-admin-password": mdpAdmin() } }).then((r) => r.json()).catch(() => []),
+          fetch(`/api/admin/packs?password=${mdpAdmin()}`).then((r) => r.json()).catch(() => ({ packs: [] })),
+          fetch(`/api/admin/ressources-gratuites?password=${mdpAdmin()}`).then((r) => r.json()).catch(() => ({ ressources: [] })),
         ]);
 
         const dynEbookItems: ProductItem[] = (dynEbooks.ebooks || []).map((e: { title: string; slug?: string; id: string }) => ({
@@ -215,7 +217,7 @@ function QRCodesAdmin() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/qrcodes?password=${ADMIN_PWD}`);
+      const res = await fetch(`/api/admin/qrcodes?password=${mdpAdmin()}`);
       const data = await res.json();
       setQrcodes(data.qrcodes || []);
     } catch {
@@ -265,7 +267,7 @@ function QRCodesAdmin() {
         discountValue: Number(form.discountValue) || 0,
         discountLabel: form.discountLabel.trim(),
       };
-      const res = await fetch(`/api/admin/qrcodes?password=${ADMIN_PWD}`, {
+      const res = await fetch(`/api/admin/qrcodes?password=${mdpAdmin()}`, {
         method: editId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -282,7 +284,7 @@ function QRCodesAdmin() {
 
   async function handleDelete(id: string) {
     setDeleteId(null);
-    await fetch(`/api/admin/qrcodes?password=${ADMIN_PWD}&id=${id}`, { method: "DELETE" });
+    await fetch(`/api/admin/qrcodes?password=${mdpAdmin()}&id=${id}`, { method: "DELETE" });
     await load();
   }
 

@@ -1,4 +1,5 @@
 ﻿"use client";
+import { mdpAdmin } from "@/lib/admin-client";
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
@@ -9,7 +10,6 @@ import {
 } from "lucide-react";
 import type { PaymentLink } from "@/app/api/admin/payment-links/route";
 
-const ADMIN_PW = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
 const SITE = process.env.NEXT_PUBLIC_APP_URL || "https://smartlifecm.com";
 
 function formatPrice(n: number) {
@@ -27,7 +27,7 @@ export default function PaymentLinksPage() {
   const [gatewaySaving, setGatewaySaving] = useState(false);
 
   useEffect(() => {
-    fetch(`/api/admin/gateway-config?password=${ADMIN_PW}`)
+    fetch(`/api/admin/gateway-config?password=${mdpAdmin()}`)
       .then((r) => r.json()).then(setGatewayCfg).catch(() => {});
   }, []);
 
@@ -36,7 +36,7 @@ export default function PaymentLinksPage() {
     setGatewayError("");
     setGatewaySaving(true);
     const next = { ...gatewayCfg, [key]: !gatewayCfg[key] };
-    const res = await fetch(`/api/admin/gateway-config?password=${ADMIN_PW}`, {
+    const res = await fetch(`/api/admin/gateway-config?password=${mdpAdmin()}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(next),
@@ -65,7 +65,7 @@ export default function PaymentLinksPage() {
   const fetchLinks = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/payment-links?password=${ADMIN_PW}`);
+      const res = await fetch(`/api/admin/payment-links?password=${mdpAdmin()}`);
       const data = await res.json();
       setLinks(data.links || []);
     } catch {
@@ -87,7 +87,7 @@ export default function PaymentLinksPage() {
     setCreateError("");
     setCreating(true);
     try {
-      const res = await fetch(`/api/admin/payment-links?password=${ADMIN_PW}`, {
+      const res = await fetch(`/api/admin/payment-links?password=${mdpAdmin()}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim(), price: priceNum, description: description.trim() || undefined }),
@@ -107,7 +107,7 @@ export default function PaymentLinksPage() {
   };
 
   const handleToggle = async (link: PaymentLink) => {
-    const res = await fetch(`/api/admin/payment-links?password=${ADMIN_PW}`, {
+    const res = await fetch(`/api/admin/payment-links?password=${mdpAdmin()}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: link.id, active: !link.active }),
@@ -118,7 +118,7 @@ export default function PaymentLinksPage() {
 
   const handleDelete = async (id: string) => {
     if (!confirm("Supprimer ce lien de paiement ? Cette action est irréversible.")) return;
-    await fetch(`/api/admin/payment-links?password=${ADMIN_PW}&id=${id}`, { method: "DELETE" });
+    await fetch(`/api/admin/payment-links?password=${mdpAdmin()}&id=${id}`, { method: "DELETE" });
     setLinks((prev) => prev.filter((l) => l.id !== id));
   };
 

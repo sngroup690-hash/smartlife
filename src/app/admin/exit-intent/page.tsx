@@ -1,10 +1,10 @@
 ﻿"use client";
+import { mdpAdmin } from "@/lib/admin-client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, RefreshCw, TrendingDown, MessageSquare, MapPin, BarChart2 } from "lucide-react";
 
-const ADMIN_PW = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
 
 type Stats = {
   total: number;
@@ -31,7 +31,7 @@ export default function ExitIntentAdminPage() {
   const load = async () => {
     setLoading(true);
     const res = await fetch("/api/admin/exit-intent", {
-      headers: { "x-admin-password": ADMIN_PW },
+      headers: { "x-admin-password": mdpAdmin() },
     });
     if (res.ok) setStats(await res.json());
     setLoading(false);

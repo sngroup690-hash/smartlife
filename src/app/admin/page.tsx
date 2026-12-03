@@ -30,6 +30,7 @@ import { RichTextEditor } from "@/components/admin/RichTextEditor";
 import { stripHtml } from "@/lib/strip-html";
 import { UploadProgressBar } from "@/components/admin/UploadProgressBar";
 import { uploadWithProgress } from "@/lib/upload-with-progress";
+import { retenirMotDePasseAdmin, oublierMotDePasseAdmin } from "@/lib/admin-client";
 
 // ─── Context mot de passe admin ──────────────────────────────────────────────
 
@@ -4347,6 +4348,7 @@ export default function AdminPanelPage() {
           username: data.username,
         };
         setAdminSession(session);
+        retenirMotDePasseAdmin(loginPassword); // pour les autres pages admin (jamais écrit dans le code)
         // Aller sur le premier onglet autorisé
         const allowedTabs = ROLE_CONFIG[data.role as AdminRole]?.tabs ?? [];
         const first = allowedTabs[0] as Onglet;
@@ -4624,7 +4626,7 @@ export default function AdminPanelPage() {
             <button onClick={() => setOnglet("tableau")} className="px-4 py-2 rounded-full text-sm font-bold shadow-sm" style={{ background: "#27A827", color: "#fff" }}>📊 Tableau de bord</button>
           )}
           <Link href="/" target="_blank" className="px-4 py-2 rounded-full text-sm font-bold border border-green-200 text-green-700 hover:bg-green-50">Voir le site →</Link>
-          <button onClick={() => setAdminSession(null)} className="px-4 py-2 rounded-full border border-gray-200 text-gray-900 font-bold text-sm hover:bg-gray-50">Déconnexion</button>
+          <button onClick={() => { oublierMotDePasseAdmin(); setAdminSession(null); }} className="px-4 py-2 rounded-full border border-gray-200 text-gray-900 font-bold text-sm hover:bg-gray-50">Déconnexion</button>
         </div>
       </div>
 

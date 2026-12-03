@@ -1,9 +1,9 @@
 ﻿"use client";
+import { mdpAdmin } from "@/lib/admin-client";
 
 import { useState, useEffect } from "react";
 import { Save, CheckCircle, Loader2, Video, X } from "lucide-react";
 
-const ADMIN_PASSWORD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
 
 function toYouTubeEmbed(url: string): string | null {
   try {
@@ -26,7 +26,7 @@ export function PromoVideoAdmin() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/admin/promo-videos", { headers: { "x-admin-password": ADMIN_PASSWORD } })
+    fetch("/api/admin/promo-videos", { headers: { "x-admin-password": mdpAdmin() } })
       .then((r) => r.json())
       .then((d) => { setFormation(d.formation ?? ""); setAccompagnement(d.accompagnement ?? ""); })
       .catch(() => {})
@@ -38,7 +38,7 @@ export function PromoVideoAdmin() {
     try {
       await fetch("/api/admin/promo-videos", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-admin-password": ADMIN_PASSWORD },
+        headers: { "Content-Type": "application/json", "x-admin-password": mdpAdmin() },
         body: JSON.stringify({ formation, accompagnement }),
       });
       setSavedOk(true);

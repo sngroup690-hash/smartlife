@@ -1,11 +1,11 @@
 ﻿"use client";
+import { mdpAdmin } from "@/lib/admin-client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { AffiliateAccount, PayoutRequest } from "@/lib/affiliate-store";
 
-const ADMIN_PW = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
-const H = { "Content-Type": "application/json", "x-admin-password": ADMIN_PW };
+const H = { "Content-Type": "application/json", "x-admin-password": mdpAdmin() };
 
 type AffWithStats = Omit<AffiliateAccount, "passwordHash"> & {
   uses?: number;
@@ -43,7 +43,7 @@ export default function AdminAffiliatesPage() {
   }, []);
 
   async function loadNotifications() {
-    const res = await fetch("/api/admin/notifications", { headers: { "x-admin-password": ADMIN_PW } });
+    const res = await fetch("/api/admin/notifications", { headers: { "x-admin-password": mdpAdmin() } });
     if (!res.ok) return;
     const data = await res.json();
     setNewPayoutNotifs(data.notifications || []);
@@ -53,7 +53,7 @@ export default function AdminAffiliatesPage() {
     if (newPayoutNotifs.length === 0) return;
     await fetch("/api/admin/notifications", {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", "x-admin-password": ADMIN_PW },
+      headers: { "Content-Type": "application/json", "x-admin-password": mdpAdmin() },
       body: JSON.stringify({ ids: newPayoutNotifs.map((n) => n.id) }),
     });
     setNewPayoutNotifs([]);
@@ -61,8 +61,8 @@ export default function AdminAffiliatesPage() {
 
   async function loadAll() {
     const [affRes, payRes] = await Promise.all([
-      fetch("/api/admin/affiliates", { headers: { "x-admin-password": ADMIN_PW } }),
-      fetch("/api/admin/affiliates/payouts", { headers: { "x-admin-password": ADMIN_PW } }),
+      fetch("/api/admin/affiliates", { headers: { "x-admin-password": mdpAdmin() } }),
+      fetch("/api/admin/affiliates/payouts", { headers: { "x-admin-password": mdpAdmin() } }),
     ]);
     const affData = await affRes.json();
     const payData = await payRes.json();
@@ -101,7 +101,7 @@ export default function AdminAffiliatesPage() {
 
   async function deleteAffiliate(id: string) {
     if (!confirm("Supprimer cet affilié ?")) return;
-    await fetch(`/api/admin/affiliates?id=${id}`, { method: "DELETE", headers: { "x-admin-password": ADMIN_PW } });
+    await fetch(`/api/admin/affiliates?id=${id}`, { method: "DELETE", headers: { "x-admin-password": mdpAdmin() } });
     loadAll();
   }
 

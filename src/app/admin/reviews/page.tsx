@@ -1,9 +1,9 @@
 ﻿"use client";
+import { mdpAdmin, verifierAdmin } from "@/lib/admin-client";
 
 import { useState, useEffect } from "react";
 import { Star, Check, X, Trash2, Pencil, RefreshCw, Lock, Loader2, ChevronDown, Plus } from "lucide-react";
 
-const ADMIN_PASSWORD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
 const inputCls = "w-full px-4 py-2.5 bg-white/5 border border-white/20 rounded-xl text-white placeholder-gray-600 focus:outline-none focus:border-[#E8B800] transition-colors text-sm";
 const labelCls = "block text-gray-400 text-xs mb-1.5";
 
@@ -66,8 +66,8 @@ export default function AdminReviewsPage() {
     setLoading(true);
     try {
       const [rR, rC] = await Promise.all([
-        fetch(`/api/admin/consultant-reviews?password=${ADMIN_PASSWORD}`).then((r) => r.json()),
-        fetch(`/api/admin/consultants?password=${ADMIN_PASSWORD}`).then((r) => r.json()),
+        fetch(`/api/admin/consultant-reviews?password=${mdpAdmin()}`).then((r) => r.json()),
+        fetch(`/api/admin/consultants?password=${mdpAdmin()}`).then((r) => r.json()),
       ]);
       const sorted = (rR.reviews ?? []).sort(
         (a: ConsultantReview, b: ConsultantReview) =>
@@ -84,14 +84,16 @@ export default function AdminReviewsPage() {
 
   function login(e: React.FormEvent) {
     e.preventDefault();
-    if (pwd === ADMIN_PASSWORD) { setAuthed(true); setPwdError(false); }
-    else setPwdError(true);
+    void verifierAdmin(pwd).then((ok) => {
+      if (ok) { setAuthed(true); setPwdError(false); }
+      else setPwdError(true);
+    });
   }
 
   async function handleStatut(id: string, statut: "validee" | "rejetee") {
     setSaving(id);
     try {
-      const r = await fetch(`/api/admin/consultant-reviews?password=${ADMIN_PASSWORD}`, {
+      const r = await fetch(`/api/admin/consultant-reviews?password=${mdpAdmin()}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, statut }),
@@ -107,7 +109,7 @@ export default function AdminReviewsPage() {
   async function handleEdit(id: string) {
     setSaving(id);
     try {
-      const r = await fetch(`/api/admin/consultant-reviews?password=${ADMIN_PASSWORD}`, {
+      const r = await fetch(`/api/admin/consultant-reviews?password=${mdpAdmin()}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, contenu: editContenu.trim() }),
@@ -138,7 +140,7 @@ export default function AdminReviewsPage() {
         statut: "validee",
       };
       if (createForm.createdAt) body.createdAt = new Date(createForm.createdAt).toISOString();
-      const r = await fetch(`/api/admin/consultant-reviews?password=${ADMIN_PASSWORD}`, {
+      const r = await fetch(`/api/admin/consultant-reviews?password=${mdpAdmin()}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -162,7 +164,7 @@ export default function AdminReviewsPage() {
     setSaving(id);
     try {
       const r = await fetch(
-        `/api/admin/consultant-reviews?password=${ADMIN_PASSWORD}&id=${id}`,
+        `/api/admin/consultant-reviews?password=${mdpAdmin()}&id=${id}`,
         { method: "DELETE" }
       );
       if (r.ok) {

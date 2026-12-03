@@ -26,7 +26,7 @@ export type PromoCode = {
 
 function auth(req: NextRequest) {
   const h = req.headers.get("x-admin-password");
-  const q = req.nextUrl.searchParams.get("password");
+  const q = (req.headers.get("x-admin-password") ?? req.nextUrl.searchParams.get("password"));
   return h === ADMIN_PASSWORD || q === ADMIN_PASSWORD;
 }
 

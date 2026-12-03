@@ -5,7 +5,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
 function checkAuth(req: NextRequest): boolean {
   const { searchParams } = new URL(req.url);
-  const pw = searchParams.get("password") || req.headers.get("x-admin-password") || "";
+  const pw = (req.headers.get("x-admin-password") ?? searchParams.get("password")) || req.headers.get("x-admin-password") || "";
   return pw === ADMIN_PASSWORD;
 }
 

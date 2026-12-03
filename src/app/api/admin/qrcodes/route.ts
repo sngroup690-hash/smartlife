@@ -20,7 +20,7 @@ export type QRCodeEntry = {
 
 function auth(req: NextRequest) {
   const header = req.headers.get("x-admin-password");
-  const query = req.nextUrl.searchParams.get("password");
+  const query = (req.headers.get("x-admin-password") ?? req.nextUrl.searchParams.get("password"));
   return header === ADMIN_PASSWORD || query === ADMIN_PASSWORD;
 }
 

@@ -1,9 +1,9 @@
 ﻿"use client";
+import { mdpAdmin, verifierAdmin } from "@/lib/admin-client";
 
 import { useState, useEffect } from "react";
 import { CheckCircle, XCircle, Clock, Trash2, Star, RefreshCw, Lock } from "lucide-react";
 
-const ADMIN_PWD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
 
 type Review = {
   id: string;
@@ -33,8 +33,10 @@ function PasswordGate({ onAuth }: { onAuth: () => void }) {
 
   function handle(e: React.FormEvent) {
     e.preventDefault();
-    if (pwd === ADMIN_PWD) { onAuth(); }
-    else { setError(true); setPwd(""); }
+    void verifierAdmin(pwd).then((ok) => {
+      if (ok) { onAuth(); }
+      else { setError(true); setPwd(""); }
+    });
   }
 
   return (
@@ -83,7 +85,7 @@ function AvisPanel() {
     setError("");
     try {
       const res = await fetch("/api/admin/reviews", {
-        headers: { "x-admin-password": ADMIN_PWD },
+        headers: { "x-admin-password": mdpAdmin() },
       });
       const data = await res.json();
       if (Array.isArray(data.reviews)) {
@@ -107,7 +109,7 @@ function AvisPanel() {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "x-admin-password": ADMIN_PWD,
+          "x-admin-password": mdpAdmin(),
         },
         body: JSON.stringify({ id, statut }),
       });
@@ -127,7 +129,7 @@ function AvisPanel() {
         method: "DELETE",
         headers: {
           "Content-Type": "application/json",
-          "x-admin-password": ADMIN_PWD,
+          "x-admin-password": mdpAdmin(),
         },
         body: JSON.stringify({ id }),
       });

@@ -1,4 +1,5 @@
 "use client";
+import { verifierAdmin } from "@/lib/admin-client";
 
 import { useState, useEffect, useCallback } from "react";
 import { MessageSquare, ChevronDown, ChevronUp, Pin, CheckCircle, Trash2, Send, Loader2, Shield } from "lucide-react";
@@ -155,12 +156,10 @@ export default function ForumSection({ formationId, userId, userName, canPost }:
       setTitleClickCount(0);
       const pwd = window.prompt("Mot de passe admin :");
       if (pwd) {
-        const NEXT_PUBLIC_ADMIN_PASSWORD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD;
-        if (pwd === NEXT_PUBLIC_ADMIN_PASSWORD) {
-          setAdminPassword(pwd);
-        } else {
-          window.alert("Mot de passe incorrect.");
-        }
+        void verifierAdmin(pwd).then((ok) => {
+          if (ok) setAdminPassword(pwd);
+          else window.alert("Mot de passe incorrect.");
+        });
       }
     }
   }

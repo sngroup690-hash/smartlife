@@ -1,4 +1,5 @@
 ﻿"use client";
+import { mdpAdmin, verifierAdmin } from "@/lib/admin-client";
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
@@ -9,7 +10,6 @@ import {
   TrendingUp, Award,
 } from "lucide-react";
 
-const ADMIN_PWD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -65,8 +65,10 @@ export default function AdminPromoCodesPage() {
 
   function handleAuth(e: React.FormEvent) {
     e.preventDefault();
-    if (password === ADMIN_PWD) setAuthed(true);
-    else setAuthError("Mot de passe incorrect.");
+    void verifierAdmin(password).then((ok) => {
+      if (ok) setAuthed(true);
+      else setAuthError("Mot de passe incorrect.");
+    });
   }
 
   if (!authed) {
@@ -108,7 +110,7 @@ function PromoCodesAdmin() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/promo-codes?password=${ADMIN_PWD}`);
+      const res = await fetch(`/api/admin/promo-codes?password=${mdpAdmin()}`);
       const data = await res.json();
       setCodes(data.codes || []);
     } catch { setError("Erreur de chargement."); }
@@ -163,7 +165,7 @@ function PromoCodesAdmin() {
         expiresAt: form.expiresAt ? new Date(form.expiresAt).toISOString() : undefined,
         enabled: form.enabled,
       };
-      const res = await fetch(`/api/admin/promo-codes?password=${ADMIN_PWD}`, {
+      const res = await fetch(`/api/admin/promo-codes?password=${mdpAdmin()}`, {
         method: editId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -177,7 +179,7 @@ function PromoCodesAdmin() {
   }
 
   async function toggleEnabled(c: PromoCode) {
-    await fetch(`/api/admin/promo-codes?password=${ADMIN_PWD}`, {
+    await fetch(`/api/admin/promo-codes?password=${mdpAdmin()}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: c.id, enabled: !c.enabled }),
@@ -187,7 +189,7 @@ function PromoCodesAdmin() {
 
   async function handleDelete(id: string) {
     setDeleteId(null);
-    await fetch(`/api/admin/promo-codes?password=${ADMIN_PWD}&id=${id}`, { method: "DELETE" });
+    await fetch(`/api/admin/promo-codes?password=${mdpAdmin()}&id=${id}`, { method: "DELETE" });
     await load();
   }
 

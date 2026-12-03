@@ -25,7 +25,7 @@ async function readLeads(): Promise<Lead[]> {
 }
 
 function auth(req: NextRequest) {
-  return req.nextUrl.searchParams.get("password") === ADMIN_PASSWORD;
+  return (req.headers.get("x-admin-password") ?? req.nextUrl.searchParams.get("password")) === ADMIN_PASSWORD;
 }
 
 export async function GET(req: NextRequest) {
