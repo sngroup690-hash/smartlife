@@ -13,6 +13,7 @@ import {
 import { ROLE_CONFIG, type AdminRole } from "@/lib/admin-roles";
 import TableauDeBord from "./TableauDeBord";
 import Acheteurs from "./Acheteurs";
+import ChoixModeleCouverture from "./ChoixModeleCouverture";
 import { ebooks as staticEbooks } from "@/lib/data";
 import { FORMATIONS as staticFormations } from "@/lib/formations-data";
 import {
@@ -1479,7 +1480,11 @@ function FormulaireEbook({
             <input type="text" value={form.cover} onChange={(e) => set("cover", e.target.value)} className={inputCls} placeholder="https://... ou uploader ci-dessous" />
             <div className="mt-2">
               {form.title ? (
-                <UploadCover ebookId={effectiveId} currentCover={form.cover} onUploaded={(url) => set("cover", url)} onDeleted={() => set("cover", "")} />
+                <>
+                  <UploadCover ebookId={effectiveId} currentCover={form.cover} onUploaded={(url) => set("cover", url)} onDeleted={() => set("cover", "")} />
+                  <ChoixModeleCouverture adminPassword={adminPassword || ""} titre={form.title} description={form.description}
+                    prix={form.price} prixOfficiel={form.originalPrice} coverActuelle={form.cover} onChoisi={(url) => set("cover", url)} />
+                </>
               ) : (
                 <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">⚠ Saisissez d&apos;abord le titre pour activer l&apos;upload de la couverture.</p>
               )}

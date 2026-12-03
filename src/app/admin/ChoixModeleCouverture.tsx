@@ -1,0 +1,232 @@
+"use client";
+// Couverture d'un guide à partir d'un modèle : on choisit le modèle, on écrit les textes,
+// on ajoute l'image du livre (ou la 1re page du PDF) ; l'aperçu change en direct.
+import { useEffect, useRef, useState } from "react";
+import { MODELES_COUVERTURE } from "@/lib/modeles-couverture-liste";
+
+const POINTS_DEFAUT = ["Accès à vie", "Droit de revente", "100 % pratique"];
+
+function texteBrut(html: string) {
+  return html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#0?39;/g, "'").replace(/\s+/g, " ").trim();
+}
+function premierePhrase(t: string) {
+  const b = texteBrut(t);
+  const m = b.match(/^.{40,220}?[.!?](\s|$)/);
+  return (m ? m[0] : b.slice(0, 180)).trim();
+}
+
+export default function ChoixModeleCouverture({ adminPassword, titre, description, prix, prixOfficiel, coverActuelle, onChoisi }: {
+  adminPassword: string;
+  titre: string;
+  description: string;
+  prix: string;
+  prixOfficiel: string;
+  coverActuelle: string;
+  onChoisi: (cover: string) => void;
+}) {
+  const [ouvert, setOuvert] = useState(false);
+  const [modele, setModele] = useState("blanc-vert");
+  const [t, setT] = useState(titre);
+  const [accroche, setAccroche] = useState(() => premierePhrase(description));
+  const [points, setPoints] = useState<string[]>(POINTS_DEFAUT);
+  const [bandeau, setBandeau] = useState("Guide pratique");
+  const [image, setImage] = useState<Blob | null>(null);
+  const [nomImage, setNomImage] = useState("");
+  const [image3d, setImage3d] = useState(false);
+  const [cle, setCle] = useState("");
+  const [imageGardee, setImageGardee] = useState(false);
+  const [apercu, setApercu] = useState("");
+  const [vignettes, setVignettes] = useState<Record<string, string>>({});
+  const [etat, setEtat] = useState<"" | "calcul" | "enregistrement" | "ok" | "erreur">("");
+  const [message, setMessage] = useState("");
+  const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Couverture déjà faite avec un modèle : on reprend ses réglages.
+  useEffect(() => {
+    const m = (coverActuelle || "").match(/\/covers\/modele-([a-f0-9]{12})-/);
+    if (!m || !ouvert) return;
+    fetch(`/api/admin/couverture-modele?cle=${m[1]}`, { headers: { "x-admin-password": adminPassword } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d?.config) return;
+        setCle(d.cle); setModele(d.config.modele); setT(d.config.titre); setAccroche(d.config.accroche);
+        setPoints([...(d.config.points || []), "", "", ""].slice(0, 3)); setBandeau(d.config.bandeau || "Guide pratique");
+        setImage3d(!!d.config.image3d); setImageGardee(!!d.aUneImage);
+      })
+      .catch(() => {});
+  }, [coverActuelle, ouvert, adminPassword]);
+
+  function formulaire(apercuSeul: boolean, m = modele) {
+    const f = new FormData();
+    f.set("modele", m); f.set("titre", t); f.set("accroche", accroche); f.set("points", JSON.stringify(points.filter((p) => p.trim())));
+    f.set("bandeau", bandeau); f.set("image3d", image3d ? "1" : "0"); f.set("prix", prix || "0"); f.set("prixOfficiel", prixOfficiel || "0");
+    if (cle) f.set("cle", cle);
+    if (!imageGardee) f.set("sansImage", "1");
+    if (image) f.set("image", image, nomImage || "livre.jpg");
+    if (apercuSeul) f.set("apercu", "1");
+    return f;
+  }
+
+  async function demanderApercu(m: string): Promise<string> {
+    const r = await fetch("/api/admin/couverture-modele", { method: "POST", headers: { "x-admin-password": adminPassword }, body: formulaire(true, m) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Aperçu impossible");
+    return URL.createObjectURL(await r.blob());
+  }
+
+  // Aperçu en direct (petite pause après chaque frappe).
+  useEffect(() => {
+    if (!ouvert) return;
+    if (minuteur.current) clearTimeout(minuteur.current);
+    minuteur.current = setTimeout(() => {
+      setEtat("calcul");
+      demanderApercu(modele)
+        .then((u) => { setApercu((ancien) => { if (ancien) URL.revokeObjectURL(ancien); return u; }); setEtat(""); })
+        .catch((e) => { setEtat("erreur"); setMessage((e as Error).message); });
+    }, 600);
+    return () => { if (minuteur.current) clearTimeout(minuteur.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ouvert, modele, t, accroche, points, bandeau, image, image3d, prix, prixOfficiel, imageGardee]);
+
+  // Petites images des 5 modèles, avec le titre du guide.
+  useEffect(() => {
+    if (!ouvert) return;
+    let fini = false;
+    (async () => {
+      for (const m of MODELES_COUVERTURE) {
+        try { const u = await demanderApercu(m.id); if (!fini) setVignettes((v) => ({ ...v, [m.id]: u })); } catch { /* vignette absente */ }
+      }
+    })();
+    return () => { fini = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ouvert, image, imageGardee]);
+
+  async function premierePagePdf(fichier: File) {
+    setMessage("Lecture de la 1re page du PDF…");
+    try {
+      const pdfjs = await import("pdfjs-dist");
+      pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+      const pdf = await pdfjs.getDocument({ data: await fichier.arrayBuffer() }).promise;
+      const page = await pdf.getPage(1);
+      const vue = page.getViewport({ scale: 1 });
+      const echelle = 1400 / Math.max(vue.width, vue.height);
+      const v2 = page.getViewport({ scale: echelle });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(v2.width); canvas.height = Math.round(v2.height);
+      await page.render({ canvasContext: canvas.getContext("2d")!, viewport: v2, canvas } as Parameters<typeof page.render>[0]).promise;
+      const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.92));
+      if (!blob) throw new Error("Image vide");
+      setImage(blob); setNomImage("page1.jpg"); setImage3d(false); setImageGardee(true); setMessage("");
+    } catch {
+      setMessage("Impossible de lire ce PDF. Envoyez plutôt une image de la couverture.");
+    }
+  }
+
+  async function utiliser() {
+    setEtat("enregistrement"); setMessage("");
+    try {
+      const r = await fetch("/api/admin/couverture-modele", { method: "POST", headers: { "x-admin-password": adminPassword }, body: formulaire(false) });
+      const d = await r.json();
+      if (!r.ok || !d.cover) throw new Error(d.error || "Enregistrement impossible");
+      setCle(d.cle); setImage(null); setImageGardee(true);
+      onChoisi(d.cover);
+      setEtat("ok"); setMessage("Couverture prête. Pensez à enregistrer le guide.");
+    } catch (e) {
+      setEtat("erreur"); setMessage((e as Error).message);
+    }
+  }
+
+  const champ = "w-full px-3 py-2 rounded-lg border border-gray-300 text-sm text-gray-900 bg-white focus:outline-none focus:border-green-500";
+
+  if (!ouvert) {
+    return (
+      <button type="button" onClick={() => { setT((x) => x || titre); setOuvert(true); }}
+        className="w-full mt-2 px-4 py-3 rounded-xl border-2 border-dashed border-green-400 bg-green-50 text-green-800 font-bold text-sm hover:bg-green-100">
+        Créer la couverture avec un modèle
+      </button>
+    );
+  }
+
+  return (
+    <div className="mt-3 p-4 rounded-2xl border border-green-300 bg-white space-y-4">
+      <div className="flex items-center justify-between">
+        <p className="font-bold text-gray-900 text-sm">Couverture avec un modèle</p>
+        <button type="button" onClick={() => setOuvert(false)} className="text-xs text-gray-500 underline">Fermer</button>
+      </div>
+
+      <div>
+        <p className="text-xs font-semibold text-gray-700 mb-2">1. Choisissez un modèle</p>
+        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+          {MODELES_COUVERTURE.map((m) => (
+            <button key={m.id} type="button" onClick={() => setModele(m.id)}
+              className={`rounded-xl overflow-hidden border-2 text-left ${modele === m.id ? "border-green-600 ring-2 ring-green-300" : "border-gray-200"}`}>
+              {vignettes[m.id]
+                // eslint-disable-next-line @next/next/no-img-element
+                ? <img src={vignettes[m.id]} alt={m.nom} className="w-full aspect-square object-cover" />
+                : <div className="w-full aspect-square bg-gray-100 animate-pulse" />}
+              <span className="block text-[11px] font-semibold text-gray-800 px-1.5 py-1">{m.nom}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid md:grid-cols-2 gap-4">
+        <div className="space-y-3">
+          <p className="text-xs font-semibold text-gray-700">2. Écrivez les textes</p>
+          <label className="block text-xs text-gray-600">Titre
+            <input value={t} onChange={(e) => setT(e.target.value)} maxLength={140} className={champ} />
+          </label>
+          <label className="block text-xs text-gray-600">Phrase d&apos;accroche
+            <textarea value={accroche} onChange={(e) => setAccroche(e.target.value)} maxLength={400} rows={3} className={champ} />
+          </label>
+          <div className="text-xs text-gray-600 space-y-1">Points forts (3 au plus)
+            {[0, 1, 2].map((i) => (
+              <input key={i} value={points[i] || ""} maxLength={80} placeholder={`Point fort ${i + 1}`} className={champ}
+                onChange={(e) => setPoints((p) => { const n = [...p, "", "", ""].slice(0, 3); n[i] = e.target.value; return n; })} />
+            ))}
+          </div>
+          {modele === "guide-pratique" && (
+            <label className="block text-xs text-gray-600">Bandeau du haut
+              <input value={bandeau} onChange={(e) => setBandeau(e.target.value)} maxLength={40} className={champ} />
+            </label>
+          )}
+
+          <p className="text-xs font-semibold text-gray-700 pt-1">3. Image du livre</p>
+          <div className="flex flex-wrap gap-2">
+            <label className="px-3 py-2 rounded-lg bg-gray-900 text-white text-xs font-semibold cursor-pointer">
+              Envoyer une image
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+                onChange={(e) => { const f = e.target.files?.[0]; if (f) { setImage(f); setNomImage(f.name); setImageGardee(true); } e.target.value = ""; }} />
+            </label>
+            <label className="px-3 py-2 rounded-lg border border-gray-300 text-gray-800 text-xs font-semibold cursor-pointer">
+              Prendre la 1re page d&apos;un PDF
+              <input type="file" accept="application/pdf" className="hidden"
+                onChange={(e) => { const f = e.target.files?.[0]; if (f) premierePagePdf(f); e.target.value = ""; }} />
+            </label>
+            {(image || imageGardee) && (
+              <button type="button" onClick={() => { setImage(null); setImageGardee(false); }} className="px-3 py-2 rounded-lg text-xs text-red-600 underline">Retirer l&apos;image</button>
+            )}
+          </div>
+          <label className="flex items-center gap-2 text-xs text-gray-700">
+            <input type="checkbox" checked={image3d} onChange={(e) => setImage3d(e.target.checked)} />
+            Mon image est déjà un livre en 3D (fond transparent)
+          </label>
+          {!image && !imageGardee && <p className="text-[11px] text-gray-500">Sans image, le site dessine un livre vert avec le titre.</p>}
+          <p className="text-[11px] text-gray-500">Les prix viennent du formulaire ({prix || "?"} et {prixOfficiel || "?"} FCFA). Ils se mettent à jour tout seuls si vous les changez.</p>
+        </div>
+
+        <div>
+          <p className="text-xs font-semibold text-gray-700 mb-2">Aperçu {etat === "calcul" && <span className="text-gray-400 font-normal">(mise à jour…)</span>}</p>
+          {apercu
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={apercu} alt="Aperçu de la couverture" className="w-full rounded-xl border border-gray-200" />
+            : <div className="w-full aspect-square rounded-xl bg-gray-100 animate-pulse" />}
+          <button type="button" onClick={utiliser} disabled={etat === "enregistrement" || !t.trim()}
+            className="w-full mt-3 px-4 py-3 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold text-sm disabled:opacity-50">
+            {etat === "enregistrement" ? "Fabrication…" : "Utiliser cette couverture"}
+          </button>
+          {message && <p className={`text-xs mt-2 ${etat === "erreur" ? "text-red-600" : "text-green-700"}`}>{message}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}

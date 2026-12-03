@@ -6,6 +6,7 @@
 import { createCanvas, loadImage, GlobalFonts, type SKRSContext2D } from "@napi-rs/canvas";
 import { readFile, writeFile, access } from "fs/promises";
 import path from "path";
+import { cleDeCouverture, lireConfig, adresseModele, fabriquerCouvertureModele } from "@/lib/couverture-modele-stockage";
 
 const DOSSIER_GABARITS = path.join(process.cwd(), "private", "gabarits-couvertures");
 const DOSSIER_COUVERTURES = path.join(process.cwd(), "public", "covers");
@@ -159,6 +160,18 @@ export async function mettreAJourCouvertures(body: { ebooks: Livre[]; overrides?
       const cle = o?.cover ? o : e; // là où la couverture est rangée
       const prix = Number(o?.price ?? e.price), officiel = Number(o?.originalPrice ?? e.originalPrice);
       if (!(prix > 0) || !(officiel > prix)) continue;
+      // Couverture faite avec un modèle : refaite avec les nouveaux prix.
+      const cleM = cleDeCouverture(cle.cover);
+      if (cleM) {
+        const cfg = await lireConfig(cleM);
+        if (!cfg) continue;
+        const voulueM = adresseModele(cleM, cfg, prix, officiel);
+        if (cle.cover === voulueM) continue;
+        const adresseM = await fabriquerCouvertureModele(cleM, cfg, prix, officiel);
+        for (const x of [e, o]) if (x && cleDeCouverture(x.cover) === cleM) x.cover = adresseM;
+        changees[e.id] = adresseM;
+        continue;
+      }
       const g = await lireGabarit(e.id);
       if (!g || !couvertureDuGabarit(g, cle.cover)) continue; // couverture remplacée à la main : on n'y touche pas
       const voulue = adresseCouverture(g, prix, officiel);
