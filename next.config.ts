@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Dessin des prix sur les couvertures (module natif, chargé tel quel par Node).
+  serverExternalPackages: ["@napi-rs/canvas"],
   ...(process.env.NODE_ENV === "development" && {
     allowedDevOrigins: ["192.168.4.190"],
   }),
