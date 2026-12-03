@@ -6,6 +6,9 @@ export type { AdminRole } from "@/lib/admin-roles";
 export { ROLE_CONFIG } from "@/lib/admin-roles";
 
 const MASTER_PASSWORD = process.env.ADMIN_PASSWORD ?? (() => { throw new Error("Variable d'environnement ADMIN_PASSWORD manquante"); })() as string;
+// Nom du compte principal (réglé dans .env.local : ADMIN_USERNAME), « admin » par défaut.
+const MASTER_USERNAME = (process.env.ADMIN_USERNAME || "admin").trim();
+const memeNom = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const ADMINS_FILE = path.join(process.cwd(), "private", "admins.json");
 
 export type AdminAccount = {
@@ -43,7 +46,7 @@ export function getAdminByPassword(password: string | null | undefined): AdminAc
   if (password === MASTER_PASSWORD) {
     return {
       id: "master",
-      username: "admin",
+      username: MASTER_USERNAME,
       password: MASTER_PASSWORD,
       role: "super_admin",
       nom: "Super Administrateur",
@@ -61,12 +64,12 @@ export function getAdminByCredentials(
 ): AdminAccount | null {
   if (!password) return null;
   if (
-    (username === "" || username === "admin") &&
+    memeNom(username, MASTER_USERNAME) &&
     password === MASTER_PASSWORD
   ) {
     return {
       id: "master",
-      username: "admin",
+      username: MASTER_USERNAME,
       password: MASTER_PASSWORD,
       role: "super_admin",
       nom: "Super Administrateur",

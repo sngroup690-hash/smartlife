@@ -4376,7 +4376,7 @@ export default function AdminPanelPage() {
             <form onSubmit={login} className="space-y-4">
               <div>
                 <label className={labelCls}><UserIcon size={14} className="inline mr-1" />Nom d&apos;utilisateur</label>
-                <input type="text" value={loginUsername} onChange={(e) => { setLoginUsername(e.target.value); setLoginError(""); }} className={inputCls} placeholder="admin" autoFocus />
+                <input type="text" value={loginUsername} onChange={(e) => { setLoginUsername(e.target.value); setLoginError(""); }} className={inputCls} placeholder="Nom d’utilisateur" autoFocus />
               </div>
               <div>
                 <label className={labelCls}><Lock size={14} className="inline mr-1" />Mot de passe</label>
