@@ -4812,7 +4812,7 @@ export default function AdminPanelPage() {
               {(() => {
                 const secteursPresents = Array.from(new Set(serverCandidatures.flatMap((c) => c.domainesIds ?? [])));
                 if (secteursPresents.length === 0) return null;
-                const nomSecteur = (id: string) => espaces.find((e) => e.id === id)?.titre ?? id;
+                const nomSecteur = (id: string) => espaces.find((e) => e.id === id)?.titre ?? "Espace supprimé du site";
                 return (
                   <div className="flex items-center gap-2 mb-6 flex-wrap">
                     <span className="text-gray-700 text-xs font-semibold">Secteur :</span>
@@ -4854,7 +4854,7 @@ export default function AdminPanelPage() {
                             const espace = espaces.find((e) => e.id === id);
                             return (
                               <span key={id} className="px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-700 text-xs rounded-full font-semibold">
-                                {espace ? espace.titre : id}
+                                {espace ? espace.titre : "Espace supprimé du site"}
                               </span>
                             );
                           }) : <span className="text-gray-400 text-xs italic">non renseigné</span>}
@@ -5909,7 +5909,7 @@ export default function AdminPanelPage() {
                       const espace = espaces.find((e) => e.id === id);
                       return (
                         <span key={id} className="px-2.5 py-1 bg-amber-50 border border-amber-200 text-amber-700 text-xs rounded-full font-medium">
-                          {espace ? espace.titre : id}
+                          {espace ? espace.titre : "Espace supprimé du site"}
                         </span>
                       );
                     })}
