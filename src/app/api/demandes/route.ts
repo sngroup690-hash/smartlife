@@ -86,14 +86,19 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "ID requis." }, { status: 400 });
   }
 
-  const { statut, noteAdmin } = await req.json();
+  const { statut, noteAdmin, restaurer, consultantId, consultantPrenom } = await req.json();
   const all = await readAll();
   const idx = all.findIndex((d) => d.id === id);
   if (idx === -1) {
     return NextResponse.json({ error: "Demande introuvable." }, { status: 404 });
   }
 
-  all[idx] = { ...all[idx], statut, noteAdmin, updatedAt: new Date().toISOString() };
+  const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+  if (statut !== undefined) patch.statut = statut;
+  if (noteAdmin !== undefined) patch.noteAdmin = noteAdmin;
+  if (consultantId !== undefined) { patch.consultantId = consultantId || undefined; patch.consultantPrenom = consultantPrenom || undefined; }
+  all[idx] = { ...all[idx], ...patch };
+  if (restaurer) delete all[idx].supprimeLe;
   await writeAll(all);
 
   return NextResponse.json({ success: true, demande: all[idx] });
@@ -108,11 +113,13 @@ export async function DELETE(req: NextRequest) {
   if (!id) {
     return NextResponse.json({ error: "ID requis." }, { status: 400 });
   }
+  // Corbeille : la demande est gardée et marquée « supprimée » ; on peut la restaurer
   const all = await readAll();
-  const reste = all.filter((d) => d.id !== id);
-  if (reste.length === all.length) {
+  const idx = all.findIndex((d) => d.id === id);
+  if (idx === -1) {
     return NextResponse.json({ error: "Demande introuvable." }, { status: 404 });
   }
-  await writeAll(reste);
+  all[idx] = { ...all[idx], supprimeLe: new Date().toISOString() };
+  await writeAll(all);
   return NextResponse.json({ success: true });
 }

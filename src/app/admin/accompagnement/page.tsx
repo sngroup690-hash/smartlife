@@ -1518,6 +1518,11 @@ export default function AdminAccompagnementPage() {
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
 
+      <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4">
+        <p className="text-sm font-semibold text-amber-900">Les candidatures de consultants et les demandes d&apos;accompagnement se gèrent maintenant dans l&apos;admin principal : secteurs, WhatsApp, corbeille, choix du consultant. Ici, gardez seulement les onglets Acheteurs et Admins.</p>
+        <a href="/admin" className="shrink-0 rounded-xl bg-green-600 hover:bg-green-700 px-4 py-2 text-sm font-bold text-white text-center">Aller à l&apos;admin principal</a>
+      </div>
+
       {/* Toast lien généré */}
       {savedLink && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-4 bg-emerald-900/90 border border-emerald-700/50 rounded-2xl shadow-2xl backdrop-blur max-w-sm">

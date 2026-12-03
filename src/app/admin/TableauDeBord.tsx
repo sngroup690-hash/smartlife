@@ -11,7 +11,7 @@ type Analyse = {
 };
 type Transaction = { id: string; ts: string; customerName: string; product: string; amount: number; status: string };
 
-export type ATraiter = { demandes: number; candidatures: number; avis: number; motivations: number };
+export type ATraiter = { demandes: number; candidatures: number; avis: number; motivations: number; nouveauxAujourdhui?: number; enRetard?: number };
 
 const fcfa = (n: number) => `${Math.round(n).toLocaleString("fr-FR").replace(/ | /g, " ")} FCFA`;
 const jourIso = (decalage = 0) => new Date(Date.now() - decalage * 86_400_000).toISOString().slice(0, 10);
@@ -128,6 +128,41 @@ export default function TableauDeBord({ motDePasse, nom, aTraiter, allerA }: {
         </p>
       </div>
 
+      {/* À traiter */}
+      <div className="rounded-[2rem] bg-white p-4 sm:p-6 shadow-md border border-[#f1f2f3]">
+        <p className="text-[16px] font-extrabold text-[#111827]">✅ À traiter</p>
+        {((aTraiter.nouveauxAujourdhui ?? 0) > 0 || (aTraiter.enRetard ?? 0) > 0) && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {(aTraiter.nouveauxAujourdhui ?? 0) > 0 && (
+              <span className="rounded-full px-3 py-1 text-[12.5px] font-bold" style={{ background: "#f0fdf4", color: "#15803d", border: "1px solid #bbf7d0" }}>
+                {aTraiter.nouveauxAujourdhui} nouvelle{(aTraiter.nouveauxAujourdhui ?? 0) > 1 ? "s" : ""} aujourd&apos;hui (candidatures et demandes)
+              </span>
+            )}
+            {(aTraiter.enRetard ?? 0) > 0 && (
+              <span className="rounded-full px-3 py-1 text-[12.5px] font-bold" style={{ background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca" }}>
+                {aTraiter.enRetard} attend{(aTraiter.enRetard ?? 0) > 1 ? "ent" : ""} une réponse depuis plus de 3 jours
+              </span>
+            )}
+          </div>
+        )}
+        <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            { n: aTraiter.demandes, l: "Demandes d'accompagnement", o: "candidatures", c: "#E8B800" },
+            { n: aTraiter.candidatures, l: "Candidatures de consultants", o: "candidatures_consultant", c: "#27A827" },
+            { n: aTraiter.avis, l: "Avis à valider", o: "avis", c: "#E8B800" },
+            { n: aTraiter.motivations, l: "Motivations non lues", o: "motivations", c: "#27A827" },
+          ].map((t) => (
+            <button key={t.o} type="button" onClick={() => allerA(t.o)}
+              className={`${t.n > 0 ? "cta-respire" : ""} rounded-3xl px-3 py-4 text-left transition-transform hover:-translate-y-0.5`}
+              style={{ background: t.n > 0 ? (t.c === "#E8B800" ? "#fffbea" : "#f0fdf4") : "#f7f7f8", border: `1.5px solid ${t.n > 0 ? t.c : "#e8e9eb"}` }}>
+              <p className="text-[26px] font-black leading-none" style={{ color: t.n > 0 ? "#111827" : "#a9aeb5" }}>{t.n}</p>
+              <p className="mt-1.5 text-[12.5px] font-bold text-[#393c41] leading-snug">{t.l}</p>
+              <p className="mt-1 text-[12px] font-extrabold" style={{ color: t.n > 0 ? "#1e7a1e" : "#a9aeb5" }}>{t.n > 0 ? "Traiter →" : "Rien en attente"}</p>
+            </button>
+          ))}
+        </div>
+      </div>
+
       {erreur && (
         <p className="rounded-2xl px-4 py-3 text-[14px] font-semibold" style={{ background: "#fff7ed", color: "#9a3412", border: "1px solid #fed7aa" }}>
           {erreur === "acces"
@@ -180,27 +215,6 @@ export default function TableauDeBord({ motDePasse, nom, aTraiter, allerA }: {
           </div>
         </div>
       )}
-
-      {/* À traiter */}
-      <div className="rounded-[2rem] bg-white p-4 sm:p-6 shadow-md border border-[#f1f2f3]">
-        <p className="text-[16px] font-extrabold text-[#111827]">✅ À traiter</p>
-        <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {[
-            { n: aTraiter.demandes, l: "Demandes d'accompagnement", o: "candidatures", c: "#E8B800" },
-            { n: aTraiter.candidatures, l: "Candidatures de consultants", o: "candidatures_consultant", c: "#27A827" },
-            { n: aTraiter.avis, l: "Avis à valider", o: "avis", c: "#E8B800" },
-            { n: aTraiter.motivations, l: "Motivations non lues", o: "motivations", c: "#27A827" },
-          ].map((t) => (
-            <button key={t.o} type="button" onClick={() => allerA(t.o)}
-              className={`${t.n > 0 ? "cta-respire" : ""} rounded-3xl px-3 py-4 text-left transition-transform hover:-translate-y-0.5`}
-              style={{ background: t.n > 0 ? (t.c === "#E8B800" ? "#fffbea" : "#f0fdf4") : "#f7f7f8", border: `1.5px solid ${t.n > 0 ? t.c : "#e8e9eb"}` }}>
-              <p className="text-[26px] font-black leading-none" style={{ color: t.n > 0 ? "#111827" : "#a9aeb5" }}>{t.n}</p>
-              <p className="mt-1.5 text-[12.5px] font-bold text-[#393c41] leading-snug">{t.l}</p>
-              <p className="mt-1 text-[12px] font-extrabold" style={{ color: t.n > 0 ? "#1e7a1e" : "#a9aeb5" }}>{t.n > 0 ? "Traiter →" : "Rien en attente"}</p>
-            </button>
-          ))}
-        </div>
-      </div>
 
       {/* Meilleurs guides + dernières ventes */}
       {!erreur && (

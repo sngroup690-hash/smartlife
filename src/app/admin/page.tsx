@@ -2893,6 +2893,15 @@ type AdminSession = {
   username: string;
 };
 
+function lienWhatsApp(telephone: string, message: string) {
+  let n = (telephone || "").replace(/D/g, "");
+  if (n.startsWith("00")) n = n.slice(2);
+  if (n.length === 9 && n.startsWith("6")) n = "237" + n;
+  return `https://wa.me/${n}?text=${encodeURIComponent(message)}`;
+}
+
+const il_y_a_jours = (date?: string) => Math.floor((Date.now() - (Date.parse(date || "") || Date.now())) / 86400000);
+
 type ServerDemande = {
   id: string;
   client: { nom: string; email: string; telephone: string; ville: string; profession?: string; capital?: string; motivation?: string };
@@ -2904,6 +2913,9 @@ type ServerDemande = {
   noteAdmin: string;
   createdAt: string;
   updatedAt: string;
+  consultantId?: string;
+  consultantPrenom?: string;
+  supprimeLe?: string;
 };
 
 type ServerCandidatureConsultant = {
@@ -2916,6 +2928,8 @@ type ServerCandidatureConsultant = {
   anneesExperience: string;
   domainesIds: string[];
   domainesTitres?: string[];
+  photoUrl?: string;
+  supprimeLe?: string;
   motivation: string;
   portfolioUrl?: string;
   statut: "en_attente" | "validee" | "rejetee";
@@ -4072,7 +4086,7 @@ export default function AdminPanelPage() {
   const [confirmDeleteConsultant, setConfirmDeleteConsultant] = useState<string | null>(null);
 
   // États Candidatures
-  const [filtreStatut, setFiltreStatut] = useState<"toutes" | "en_attente" | "validee" | "rejetee">("en_attente");
+  const [filtreStatut, setFiltreStatut] = useState<"toutes" | "en_attente" | "validee" | "rejetee" | "supprimees">("en_attente");
   const [search, setSearch] = useState("");
   const [selectedServerDemande, setSelectedServerDemande] = useState<ServerDemande | null>(null);
 
@@ -4080,7 +4094,9 @@ export default function AdminPanelPage() {
   const [serverDemandes, setServerDemandes] = useState<ServerDemande[]>([]);
   const [serverCandidatures, setServerCandidatures] = useState<ServerCandidatureConsultant[]>([]);
   const [selectedCandidatureConsultant, setSelectedCandidatureConsultant] = useState<ServerCandidatureConsultant | null>(null);
-  const [filtreCandStatut, setFiltreCandStatut] = useState<"en_attente" | "validee" | "rejetee" | "toutes">("en_attente");
+  const [filtreCandStatut, setFiltreCandStatut] = useState<"en_attente" | "validee" | "rejetee" | "toutes" | "supprimees">("en_attente");
+  const [rechercheCand, setRechercheCand] = useState("");
+  const [confirmSansPhoto, setConfirmSansPhoto] = useState<string | null>(null);
   const [filtreCandSecteur, setFiltreCandSecteur] = useState<string>("tous");
   const [confirmSuppr, setConfirmSuppr] = useState<string | null>(null);
 
@@ -4363,13 +4379,13 @@ export default function AdminPanelPage() {
   const stats = {
     espaces: espaces.filter((e) => e.actif).length,
     consultants: consultants.filter((c) => c.actif).length,
-    enAttente: serverDemandes.filter((d) => d.statut === "en_attente").length,
-    enAttenteCandidaturesConsultant: serverCandidatures.filter((d) => d.statut === "en_attente").length,
+    enAttente: serverDemandes.filter((d) => d.statut === "en_attente" && !d.supprimeLe).length,
+    enAttenteCandidaturesConsultant: serverCandidatures.filter((d) => d.statut === "en_attente" && !d.supprimeLe).length,
     validees: serverDemandes.filter((d) => d.statut === "validee").length,
   };
 
   const candidaturesFiltrees = serverDemandes.filter((d) => {
-    const ok = filtreStatut === "toutes" || d.statut === filtreStatut;
+    const ok = filtreStatut === "supprimees" ? !!d.supprimeLe : !d.supprimeLe && (filtreStatut === "toutes" || d.statut === filtreStatut);
     const q = search.toLowerCase();
     return ok && (!q || d.espaceTitre.toLowerCase().includes(q) || d.client.nom.toLowerCase().includes(q) || d.client.email.toLowerCase().includes(q));
   }).sort((a, b) => (Date.parse(b.createdAt || b.updatedAt || "") || 0) - (Date.parse(a.createdAt || a.updatedAt || "") || 0));
@@ -4425,13 +4441,16 @@ export default function AdminPanelPage() {
     try {
       const res = await fetch(`/api/demandes?password=${adminSession!.password}&id=${id}`, { method: "DELETE" });
       if (!res.ok) { alert("La suppression a échoué. Réessayez."); return; }
-      setServerDemandes((prev) => prev.filter((d) => d.id !== id));
+      setServerDemandes((prev) => prev.map((d) => d.id === id ? { ...d, supprimeLe: new Date().toISOString() } : d));
       setSelectedServerDemande(null);
     } catch { alert("Erreur réseau. Réessayez."); }
   }
 
   // ── Helpers Candidatures Consultant (serveur) ──
   async function validerCandidatureServeur(id: string, note: string) {
+    const cand = serverCandidatures.find((c) => c.id === id);
+    if (cand && !cand.photoUrl && confirmSansPhoto !== id) { setConfirmSansPhoto(id); return; }
+    setConfirmSansPhoto(null);
     try {
       await fetch(`/api/candidatures?password=${adminSession!.password}&id=${id}`, {
         method: "PATCH",
@@ -4458,6 +4477,31 @@ export default function AdminPanelPage() {
     } catch { /* silencieux */ }
   }
 
+  async function restaurerServeur(type: "candidatures" | "demandes", id: string) {
+    try {
+      const res = await fetch(`/api/${type}?password=${adminSession!.password}&id=${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ restaurer: true }) });
+      if (!res.ok) { alert("La restauration a échoué. Réessayez."); return; }
+      if (type === "candidatures") setServerCandidatures((prev) => prev.map((c) => c.id === id ? { ...c, supprimeLe: undefined } : c));
+      else setServerDemandes((prev) => prev.map((d) => d.id === id ? { ...d, supprimeLe: undefined } : d));
+    } catch { alert("Erreur réseau. Réessayez."); }
+  }
+
+  async function attribuerConsultant(demandeId: string, consultantId: string, consultantPrenom: string) {
+    try {
+      const res = await fetch(`/api/demandes?password=${adminSession!.password}&id=${demandeId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ consultantId, consultantPrenom }) });
+      if (!res.ok) { alert("L’attribution a échoué. Réessayez."); return; }
+      setServerDemandes((prev) => prev.map((d) => d.id === demandeId ? { ...d, consultantId: consultantId || undefined, consultantPrenom: consultantPrenom || undefined } : d));
+      setSelectedServerDemande((d) => d && d.id === demandeId ? { ...d, consultantId: consultantId || undefined, consultantPrenom: consultantPrenom || undefined } : d);
+    } catch { alert("Erreur réseau. Réessayez."); }
+  }
+
+  function messageDemande(d: ServerDemande) {
+    const prenom = (d.client.nom || "").split(" ")[0];
+    if (d.statut === "validee") return `Bonjour ${prenom}, ici l'équipe Smart Life. Votre demande d'accompagnement « ${d.espaceTitre} » est validée.${d.consultantPrenom ? ` Votre consultant sera ${d.consultantPrenom}.` : ""} Nous vous contactons sous 48 h pour démarrer.`;
+    if (d.statut === "rejetee") return `Bonjour ${prenom}, ici l'équipe Smart Life. Merci pour votre demande d'accompagnement « ${d.espaceTitre} ». Pour le moment, nous ne pouvons pas vous accompagner sur ce projet. Nous revenons vers vous dès que c'est possible.`;
+    return `Bonjour ${prenom}, ici l'équipe Smart Life. Nous avons bien reçu votre demande d'accompagnement pour « ${d.espaceTitre} ». Un conseiller va vous appeler pour en parler. Quel moment vous arrange le mieux ?`;
+  }
+
   function voirProfilEnLigne(c: ServerCandidatureConsultant) {
     const enLigne = (store.consultants as (typeof store.consultants[number] & { candidatureId?: string })[]).find((k) => k.candidatureId === c.id);
     if (c.statut === "validee" && enLigne) { window.open(`/nos-consultants?profil=${encodeURIComponent(enLigne.id)}`, "_blank"); return; }
@@ -4473,7 +4517,7 @@ export default function AdminPanelPage() {
     try {
       const res = await fetch(`/api/candidatures?password=${adminSession!.password}&id=${id}`, { method: "DELETE" });
       if (!res.ok) { alert("La suppression a échoué. Réessayez."); return; }
-      setServerCandidatures((prev) => prev.filter((c) => c.id !== id));
+      setServerCandidatures((prev) => prev.map((c) => c.id === id ? { ...c, supprimeLe: new Date().toISOString() } : c));
       setSelectedCandidatureConsultant(null);
     } catch { alert("Erreur réseau. Réessayez."); }
   }
@@ -4645,6 +4689,8 @@ export default function AdminPanelPage() {
             candidatures: stats.enAttenteCandidaturesConsultant,
             avis: adminReviews.filter((r) => r.statut === "en_attente").length,
             motivations: unreadMotivationsCount,
+            nouveauxAujourdhui: [...serverCandidatures, ...serverDemandes].filter((x) => !x.supprimeLe && (x.createdAt || "").slice(0, 10) === new Date().toISOString().slice(0, 10)).length,
+            enRetard: [...serverCandidatures, ...serverDemandes].filter((x) => !x.supprimeLe && x.statut === "en_attente" && il_y_a_jours(x.createdAt) >= 3).length,
           }}
           allerA={(o) => { if (allowedTabs.includes(o)) setOnglet(o as Onglet); }}
         />
@@ -4809,88 +4855,128 @@ export default function AdminPanelPage() {
             </div>
           ) : (
             <>
-              <div className="flex items-center gap-3 mb-4 flex-wrap">
-                {([
-                  { cle: "en_attente", label: "En attente", value: serverCandidatures.filter(c => c.statut === "en_attente").length, color: "text-yellow-600" },
-                  { cle: "validee", label: "Validées", value: serverCandidatures.filter(c => c.statut === "validee").length, color: "text-emerald-600" },
-                  { cle: "rejetee", label: "Rejetées", value: serverCandidatures.filter(c => c.statut === "rejetee").length, color: "text-red-600" },
-                  { cle: "toutes", label: "Toutes", value: serverCandidatures.length, color: "text-gray-900" },
-                ] as const).map((s) => (
-                  <button key={s.cle} type="button" onClick={() => setFiltreCandStatut(s.cle)}
-                    className={`p-4 bg-white border-2 rounded-2xl text-center shadow-sm min-w-[100px] transition-all ${filtreCandStatut === s.cle ? "border-green-600" : "border-gray-200 hover:border-green-300"}`}>
-                    <div className={`text-2xl font-bold ${s.color} mb-0.5`}>{s.value}</div>
-                    <div className="text-gray-600 text-xs font-semibold">{s.label}</div>
-                  </button>
-                ))}
-              </div>
               {(() => {
-                const secteursPresents = Array.from(new Set(serverCandidatures.flatMap((c) => c.domainesIds ?? [])));
-                if (secteursPresents.length === 0) return null;
-                const nomSecteur = (id: string) => espaces.find((e) => e.id === id)?.titre ?? serverCandidatures.map((c) => c.domainesTitres?.[(c.domainesIds ?? []).indexOf(id)]).find(Boolean) ?? "Espace supprimé (nom perdu)";
+                const vivantes = serverCandidatures.filter((c) => !c.supprimeLe);
+                const corbeille = serverCandidatures.filter((c) => c.supprimeLe);
+                const base = filtreCandStatut === "supprimees" ? corbeille : vivantes.filter((c) => filtreCandStatut === "toutes" || c.statut === filtreCandStatut);
+                const titreSecteur = (id: string) => espaces.find((e) => e.id === id)?.titre ?? serverCandidatures.map((c) => c.domainesTitres?.[(c.domainesIds ?? []).indexOf(id)]).find(Boolean) ?? "Espace supprimé (nom perdu)";
+                const secteursPresents = Array.from(new Set(base.flatMap((c) => c.domainesIds ?? [])));
+                const q = rechercheCand.trim().toLowerCase();
+                const liste = base
+                  .filter((c) => filtreCandSecteur === "tous" || (c.domainesIds ?? []).includes(filtreCandSecteur))
+                  .filter((c) => !q || [c.prenom, c.nom, c.email, c.telephone, c.ville, ...(c.domainesIds ?? []).map(titreSecteur)].some((v) => (v || "").toLowerCase().includes(q)))
+                  .sort((a, b) => (Date.parse(b.createdAt || b.updatedAt || "") || 0) - (Date.parse(a.createdAt || a.updatedAt || "") || 0));
+                const secteursTexte = (c: ServerCandidatureConsultant) => (c.domainesIds ?? []).map(titreSecteur).filter((t) => !t.startsWith("Espace supprimé")).join(", ");
+                const messageWhatsApp = (c: ServerCandidatureConsultant) => {
+                  const sect = secteursTexte(c);
+                  if (c.statut === "validee") return `Bonjour ${c.prenom}, ici l'équipe Smart Life. Bonne nouvelle : votre candidature de consultant${sect ? ` (${sect})` : ""} est validée. Votre profil est maintenant visible sur https://smartlifecm.com/nos-consultants. Bienvenue chez les visionnaires.`;
+                  if (c.statut === "rejetee") return `Bonjour ${c.prenom}, ici l'équipe Smart Life. Merci pour votre candidature de consultant${sect ? ` (${sect})` : ""}. Pour le moment, votre profil ne correspond pas à ce que nous recherchons. Nous gardons vos coordonnées et revenons vers vous si un besoin se présente.`;
+                  return `Bonjour ${c.prenom}, ici l'équipe Smart Life. Nous avons bien reçu votre candidature pour devenir consultant${sect ? ` (${sect})` : ""}. Nous l'étudions et revenons vers vous très vite.`;
+                };
                 return (
-                  <div className="flex items-center gap-2 mb-6 flex-wrap">
-                    <span className="text-gray-700 text-xs font-semibold">Secteur :</span>
-                    {["tous", ...secteursPresents].map((id) => (
-                      <button key={id} type="button" onClick={() => setFiltreCandSecteur(id)}
-                        className={`px-3 py-1.5 rounded-full border text-xs font-semibold transition-all ${filtreCandSecteur === id ? "bg-green-600 border-green-600 text-white" : "bg-white border-gray-200 text-gray-700 hover:border-green-400"}`}>
-                        {id === "tous" ? "Tous les secteurs" : nomSecteur(id)}
-                        {id !== "tous" && ` (${serverCandidatures.filter((c) => (filtreCandStatut === "toutes" || c.statut === filtreCandStatut) && (c.domainesIds ?? []).includes(id)).length})`}
-                      </button>
-                    ))}
-                  </div>
+                  <>
+                    <div className="flex items-center gap-3 mb-4 flex-wrap">
+                      {([
+                        { cle: "en_attente", label: "En attente", value: vivantes.filter(c => c.statut === "en_attente").length, color: "text-yellow-600" },
+                        { cle: "validee", label: "Validées", value: vivantes.filter(c => c.statut === "validee").length, color: "text-emerald-600" },
+                        { cle: "rejetee", label: "Rejetées", value: vivantes.filter(c => c.statut === "rejetee").length, color: "text-red-600" },
+                        { cle: "toutes", label: "Toutes", value: vivantes.length, color: "text-gray-900" },
+                        { cle: "supprimees", label: "Supprimées", value: corbeille.length, color: "text-gray-500" },
+                      ] as const).map((s) => (
+                        <button key={s.cle} type="button" onClick={() => { setFiltreCandStatut(s.cle); setFiltreCandSecteur("tous"); }}
+                          className={`p-4 bg-white border-2 rounded-2xl text-center shadow-sm min-w-[100px] transition-all ${filtreCandStatut === s.cle ? "border-green-600" : "border-gray-200 hover:border-green-300"}`}>
+                          <div className={`text-2xl font-bold ${s.color} mb-0.5`}>{s.value}</div>
+                          <div className="text-gray-600 text-xs font-semibold">{s.label}</div>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="relative mb-4">
+                      <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
+                      <input type="text" value={rechercheCand} onChange={(e) => setRechercheCand(e.target.value)}
+                        className="w-full pl-10 pr-4 py-3 bg-white border border-green-200 rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:border-green-500 text-sm font-semibold"
+                        placeholder="Rechercher par nom, téléphone, ville, secteur..." />
+                    </div>
+                    {secteursPresents.length > 0 && (
+                      <div className="flex items-center gap-2 mb-6 flex-wrap">
+                        <span className="text-gray-700 text-xs font-semibold">Secteur :</span>
+                        {["tous", ...secteursPresents].map((id) => (
+                          <button key={id} type="button" onClick={() => setFiltreCandSecteur(id)}
+                            className={`px-3 py-1.5 rounded-full border text-xs font-semibold transition-all ${filtreCandSecteur === id ? "bg-green-600 border-green-600 text-white" : "bg-white border-gray-200 text-gray-700 hover:border-green-400"}`}>
+                            {id === "tous" ? "Tous les secteurs" : `${titreSecteur(id)} (${base.filter((c) => (c.domainesIds ?? []).includes(id)).length})`}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {filtreCandStatut === "supprimees" && corbeille.length > 0 && (
+                      <p className="mb-4 text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-xl px-4 py-3">Ici, les candidatures que tu as supprimées. Rien n&apos;est perdu : touche « Restaurer » pour en remettre une dans la liste.</p>
+                    )}
+                    <div className="space-y-3">
+                      {liste.length === 0 && (
+                        <p className="text-center py-10 text-gray-500 text-sm bg-white border border-dashed border-gray-300 rounded-2xl">Aucune candidature ici.</p>
+                      )}
+                      {liste.map((c) => (
+                        <div key={c.id} className={`p-5 border rounded-2xl transition-all ${c.supprimeLe ? "bg-gray-50 border-gray-200" : "bg-white border-green-200 hover:border-green-300"}`}>
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-3 mb-1 flex-wrap">
+                                <h3 className="text-gray-900 font-bold">{c.prenom} {c.nom}</h3>
+                                <StatutBadge statut={c.statut} />
+                                {!c.photoUrl && !c.supprimeLe && <span className="px-2 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-[11px] font-semibold">Sans photo</span>}
+                                {!c.supprimeLe && c.statut === "en_attente" && il_y_a_jours(c.createdAt) >= 3 && <span className="px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-700 text-[11px] font-semibold">Attend depuis {il_y_a_jours(c.createdAt)} jours</span>}
+                              </div>
+                              <div className="flex flex-wrap gap-x-4 text-xs text-gray-700">
+                                <span>{c.email}</span>
+                                <span>{c.telephone}</span>
+                                <span>{c.ville}</span>
+                                {c.anneesExperience && <span>{c.anneesExperience} d&apos;expérience</span>}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                                <span className="text-gray-700 text-xs font-semibold">Secteur :</span>
+                                {(c.domainesIds?.length ?? 0) > 0 ? c.domainesIds.map((id, i) => {
+                                  const espace = espaces.find((e) => e.id === id);
+                                  const titreGarde = c.domainesTitres?.[i];
+                                  return (
+                                    <span key={id} className="px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-700 text-xs rounded-full font-semibold">
+                                      {espace ? espace.titre : titreGarde || "Espace supprimé (nom perdu)"}
+                                    </span>
+                                  );
+                                }) : <span className="text-gray-400 text-xs italic">non renseigné</span>}
+                              </div>
+                              <p className="text-gray-500 text-xs mt-1">
+                                Reçue le {new Date(c.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}
+                                {c.supprimeLe && <> · supprimée le {new Date(c.supprimeLe).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</>}
+                              </p>
+                              {confirmSansPhoto === c.id && (
+                                <p className="mt-2 text-xs font-semibold text-orange-800 bg-orange-50 border border-orange-200 rounded-lg px-3 py-2">Cette personne n&apos;a pas de photo : sa fiche publique sera sans photo. Touche encore le bouton vert pour valider quand même.</p>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap flex-shrink-0">
+                              {c.supprimeLe ? (
+                                <button onClick={() => restaurerServeur("candidatures", c.id)} className="flex items-center gap-1.5 px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-bold transition-all"><RefreshCw size={13} /> Restaurer</button>
+                              ) : (
+                                <>
+                                  {c.statut === "en_attente" && (
+                                    <>
+                                      <button onClick={() => validerCandidatureServeur(c.id, "Votre candidature a été validée. Bienvenue dans l'équipe !")} className={`p-2 rounded-lg transition-all ${confirmSansPhoto === c.id ? "bg-emerald-600 text-white" : "bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white"}`} title="Valider — crée le consultant"><CheckCircle size={16} /></button>
+                                      <button onClick={() => rejeterCandidatureServeur(c.id, "Votre candidature a été examinée mais ne correspond pas aux critères actuels.")} className="p-2 bg-red-50 hover:bg-red-600 text-red-700 hover:text-white rounded-lg transition-all" title="Rejeter"><XCircle size={16} /></button>
+                                    </>
+                                  )}
+                                  {c.telephone && (
+                                    <a href={lienWhatsApp(c.telephone, messageWhatsApp(c))} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 px-3 py-2 bg-[#25D366] hover:bg-[#1ebe5b] text-white rounded-xl text-xs font-bold transition-all" title="Écrire sur WhatsApp avec un message prêt"><MessageSquare size={13} /> WhatsApp</a>
+                                  )}
+                                  <button onClick={() => setSelectedCandidatureConsultant(c)} className="flex items-center gap-1.5 px-3 py-2 border border-gray-200 hover:bg-green-50 text-gray-700 rounded-xl text-xs transition-all"><Eye size={13} /> Détails</button>
+                                  <button onClick={() => voirProfilEnLigne(c)} className="flex items-center gap-1.5 px-3 py-2 border border-gray-200 hover:bg-amber-50 text-gray-700 rounded-xl text-xs transition-all" title="Voir comment son profil s'affiche sur le site"><ExternalLink size={13} /> Profil en ligne</button>
+                                  <button onClick={() => supprimerCandidatureServeur(c.id, `${c.prenom} ${c.nom}`)} className={`border rounded-lg transition-all text-xs font-bold ${confirmSuppr === c.id ? "px-3 py-2 bg-red-600 border-red-600 text-white" : "p-2 border-gray-200 hover:bg-red-600 hover:border-red-600 text-gray-500 hover:text-white"}`} title="Mettre à la corbeille">{confirmSuppr === c.id ? "Confirmer la suppression" : <Trash2 size={15} />}</button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
                 );
               })()}
-              <div className="space-y-3">
-                {serverCandidatures.filter((c) => (filtreCandStatut === "toutes" || c.statut === filtreCandStatut) && (filtreCandSecteur === "tous" || (c.domainesIds ?? []).includes(filtreCandSecteur))).length === 0 && (
-                  <p className="text-center py-10 text-gray-500 text-sm bg-white border border-dashed border-gray-300 rounded-2xl">Aucune candidature ici.</p>
-                )}
-                {serverCandidatures
-                  .filter((c) => filtreCandStatut === "toutes" || c.statut === filtreCandStatut)
-                  .filter((c) => filtreCandSecteur === "tous" || (c.domainesIds ?? []).includes(filtreCandSecteur))
-                  .sort((a, b) => (Date.parse(b.createdAt || b.updatedAt || "") || 0) - (Date.parse(a.createdAt || a.updatedAt || "") || 0))
-                  .map((c) => (
-                  <div key={c.id} className="p-5 bg-white border border-green-200 rounded-2xl hover:border-green-300 transition-all">
-                    <div className="flex items-center justify-between gap-4">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-3 mb-1 flex-wrap">
-                          <h3 className="text-gray-900 font-bold">{c.prenom} {c.nom}</h3>
-                          <StatutBadge statut={c.statut} />
-                        </div>
-                        <div className="flex flex-wrap gap-x-4 text-xs text-gray-700">
-                          <span>{c.email}</span>
-                          <span>{c.telephone}</span>
-                          <span>{c.ville}</span>
-                          {c.anneesExperience && <span>{c.anneesExperience} d&apos;expérience</span>}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                          <span className="text-gray-700 text-xs font-semibold">Secteur :</span>
-                          {(c.domainesIds?.length ?? 0) > 0 ? c.domainesIds.map((id, i) => {
-                            const espace = espaces.find((e) => e.id === id);
-                            const titreGarde = c.domainesTitres?.[i];
-                            return (
-                              <span key={id} className="px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-700 text-xs rounded-full font-semibold">
-                                {espace ? espace.titre : titreGarde || "Espace supprimé (nom perdu)"}
-                              </span>
-                            );
-                          }) : <span className="text-gray-400 text-xs italic">non renseigné</span>}
-                        </div>
-                        <p className="text-gray-500 text-xs mt-1">{new Date(c.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</p>
-                      </div>
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        {c.statut === "en_attente" && (
-                          <>
-                            <button onClick={() => validerCandidatureServeur(c.id, "Votre candidature a été validée. Bienvenue dans l'équipe !")} className="p-2 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white rounded-lg transition-all" title="Valider — crée le consultant"><CheckCircle size={16} /></button>
-                            <button onClick={() => rejeterCandidatureServeur(c.id, "Votre candidature a été examinée mais ne correspond pas aux critères actuels.")} className="p-2 bg-red-50 hover:bg-red-600 text-red-700 hover:text-white rounded-lg transition-all" title="Rejeter"><XCircle size={16} /></button>
-                          </>
-                        )}
-                        <button onClick={() => setSelectedCandidatureConsultant(c)} className="flex items-center gap-1.5 px-3 py-2 border border-gray-200 hover:bg-green-50 text-gray-700 rounded-xl text-xs transition-all"><Eye size={13} /> Détails</button>
-                        <button onClick={() => voirProfilEnLigne(c)} className="flex items-center gap-1.5 px-3 py-2 border border-gray-200 hover:bg-amber-50 text-gray-700 rounded-xl text-xs transition-all" title="Voir comment son profil s&apos;affiche sur le site"><ExternalLink size={13} /> Profil en ligne</button>
-                        <button onClick={() => supprimerCandidatureServeur(c.id, `${c.prenom} ${c.nom}`)} className={`border rounded-lg transition-all text-xs font-bold ${confirmSuppr === c.id ? "px-3 py-2 bg-red-600 border-red-600 text-white" : "p-2 border-gray-200 hover:bg-red-600 hover:border-red-600 text-gray-500 hover:text-white"}`} title="Supprimer la candidature">{confirmSuppr === c.id ? "Confirmer la suppression" : <Trash2 size={15} />}</button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
             </>
           )}
         </div>
@@ -4906,9 +4992,9 @@ export default function AdminPanelPage() {
               <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} className="w-full pl-10 pr-4 py-3 bg-green-50 border border-green-200 rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:border-green-500 text-sm font-semibold" placeholder="Rechercher par nom, email, espace..." />
             </div>
             <div className="flex gap-2 flex-wrap">
-              {([["toutes", "Toutes"], ["en_attente", "En attente"], ["validee", "Validées"], ["rejetee", "Rejetées"]] as const).map(([val, label]) => (
+              {([["en_attente", "En attente"], ["validee", "Validées"], ["rejetee", "Rejetées"], ["toutes", "Toutes"], ["supprimees", `Supprimées (${serverDemandes.filter((d) => d.supprimeLe).length})`]] as const).map(([val, label]) => (
                 <button key={val} onClick={() => setFiltreStatut(val)}
-                  className={`px-4 py-2 rounded-xl text-sm font-medium border transition-all ${filtreStatut === val ? "bg-green-600 border-green-500 text-black" : "border-green-200 text-gray-800 hover:border-green-400"}`}>
+                  className={`px-4 py-2 rounded-xl text-sm font-medium border transition-all ${filtreStatut === val ? "bg-green-600 border-green-500 text-white" : "border-green-200 text-gray-800 hover:border-green-400"}`}>
                   {label}
                   {val === "en_attente" && stats.enAttente > 0 && <span className="ml-1.5 text-xs bg-yellow-500 text-black px-1.5 py-0.5 rounded-full">{stats.enAttente}</span>}
                 </button>
@@ -4925,12 +5011,14 @@ export default function AdminPanelPage() {
           ) : (
             <div className="space-y-3">
               {candidaturesFiltrees.map((d) => (
-                <div key={d.id} className="p-5 bg-white border border-green-200 rounded-2xl hover:border-green-300 transition-all">
-                  <div className="flex items-center justify-between gap-4">
+                <div key={d.id} className={`p-5 border rounded-2xl transition-all ${d.supprimeLe ? "bg-gray-50 border-gray-200" : "bg-white border-green-200 hover:border-green-300"}`}>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-3 mb-1 flex-wrap">
                         <h3 className="text-gray-900 font-bold">{d.espaceTitre}</h3>
                         <StatutBadge statut={d.statut} />
+                        {!d.supprimeLe && d.statut === "en_attente" && il_y_a_jours(d.createdAt) >= 3 && <span className="px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-700 text-[11px] font-semibold">Attend depuis {il_y_a_jours(d.createdAt)} jours</span>}
+                        {d.consultantPrenom && <span className="px-2 py-0.5 rounded-full bg-green-50 border border-green-200 text-green-800 text-[11px] font-semibold">Consultant : {d.consultantPrenom}</span>}
                       </div>
                       <div className="flex flex-wrap gap-x-4 text-xs text-gray-800">
                         <span className="font-medium text-gray-700">{d.client.nom}</span>
@@ -4938,17 +5026,24 @@ export default function AdminPanelPage() {
                         {d.client.telephone && <span>{d.client.telephone}</span>}
                         {d.client.ville && <span>{d.client.ville}</span>}
                       </div>
-                      <p className="text-gray-700 text-xs font-semibold mt-1">{new Date(d.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</p>
+                      <p className="text-gray-700 text-xs font-semibold mt-1">Reçue le {new Date(d.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}{d.supprimeLe && <> · supprimée le {new Date(d.supprimeLe).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</>}</p>
                     </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
+                    <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap flex-shrink-0">
+                      {d.supprimeLe ? (
+                        <button onClick={() => restaurerServeur("demandes", d.id)} className="flex items-center gap-1.5 px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-bold transition-all"><RefreshCw size={13} /> Restaurer</button>
+                      ) : (<>
                       {d.statut === "en_attente" && (
                         <>
                           <button onClick={() => validerDemandeServeur(d.id, "Votre dossier a été validé. Notre équipe vous contactera sous 48h.")} className="p-2 bg-emerald-700/30 hover:bg-emerald-600 text-emerald-400 hover:text-white rounded-lg transition-all" title="Valider"><CheckCircle size={16} /></button>
                           <button onClick={() => rejeterDemandeServeur(d.id, "Votre dossier a été examiné mais ne correspond pas aux critères actuels.")} className="p-2 bg-red-800/30 hover:bg-red-700 text-red-400 hover:text-white rounded-lg transition-all" title="Rejeter"><XCircle size={16} /></button>
                         </>
                       )}
+                      {d.client.telephone && (
+                        <a href={lienWhatsApp(d.client.telephone, messageDemande(d))} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 px-3 py-2 bg-[#25D366] hover:bg-[#1ebe5b] text-white rounded-xl text-xs font-bold transition-all" title="Écrire sur WhatsApp avec un message prêt"><MessageSquare size={13} /> WhatsApp</a>
+                      )}
                       <button onClick={() => setSelectedServerDemande(d)} className="flex items-center gap-1.5 px-3 py-2 border border-gray-200 hover:bg-green-50 text-gray-700 rounded-xl text-xs transition-all"><Eye size={13} /> Détails</button>
-                      <button onClick={() => supprimerDemandeServeur(d.id, `${d.espaceTitre} — ${d.client.nom}`)} className={`border rounded-lg transition-all text-xs font-bold ${confirmSuppr === d.id ? "px-3 py-2 bg-red-600 border-red-600 text-white" : "p-2 border-gray-200 hover:bg-red-600 hover:border-red-600 text-gray-500 hover:text-white"}`} title="Supprimer la demande">{confirmSuppr === d.id ? "Confirmer la suppression" : <Trash2 size={15} />}</button>
+                      <button onClick={() => supprimerDemandeServeur(d.id, `${d.espaceTitre} — ${d.client.nom}`)} className={`border rounded-lg transition-all text-xs font-bold ${confirmSuppr === d.id ? "px-3 py-2 bg-red-600 border-red-600 text-white" : "p-2 border-gray-200 hover:bg-red-600 hover:border-red-600 text-gray-500 hover:text-white"}`} title="Mettre à la corbeille">{confirmSuppr === d.id ? "Confirmer la suppression" : <Trash2 size={15} />}</button>
+                      </>)}
                     </div>
                   </div>
                 </div>
@@ -4956,35 +5051,66 @@ export default function AdminPanelPage() {
             </div>
           )}
 
-          {/* Tableau clients */}
-          {serverDemandes.length > 0 && (
-            <div className="mt-12">
-              <h2 className="text-gray-900 text-lg font-bold mb-5 flex items-center gap-2"><Users size={18} className="text-green-600" />Clients inscrits ({serverDemandes.length})</h2>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-gray-200">
-                      {["Nom", "Email", "Téléphone", "Ville", "Capital", "Date"].map((h) => (
-                        <th key={h} className="pb-3 text-gray-700 text-xs font-semibold font-medium text-left pr-4">{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {serverDemandes.map((d) => (
-                      <tr key={d.id} className="border-b border-gray-100 hover:bg-green-50 transition-colors">
-                        <td className="py-3 text-gray-900 font-bold pr-4">{d.client.nom}</td>
-                        <td className="py-3 text-gray-700 pr-4">{d.client.email}</td>
-                        <td className="py-3 text-gray-700 pr-4">{d.client.telephone || "—"}</td>
-                        <td className="py-3 text-gray-700 pr-4">{d.client.ville || "—"}</td>
-                        <td className="py-3 text-gray-800 pr-4">{d.client.capital || "—"}</td>
-                        <td className="py-3 text-gray-700 text-xs font-semibold">{new Date(d.createdAt).toLocaleDateString("fr-FR")}</td>
+          {/* Tableau clients : une ligne par personne, la plus récente en haut */}
+          {(() => {
+            const vivantes = serverDemandes.filter((d) => !d.supprimeLe);
+            const parClient = new Map<string, { derniere: ServerDemande; secteurs: string[]; nb: number }>();
+            for (const d of vivantes) {
+              const cle = (d.client.email || "").trim().toLowerCase() || (d.client.telephone || "").replace(/\D/g, "") || d.id;
+              const deja = parClient.get(cle);
+              if (!deja) { parClient.set(cle, { derniere: d, secteurs: [d.espaceTitre], nb: 1 }); continue; }
+              deja.nb++;
+              if (!deja.secteurs.includes(d.espaceTitre)) deja.secteurs.push(d.espaceTitre);
+              if ((Date.parse(d.createdAt) || 0) > (Date.parse(deja.derniere.createdAt) || 0)) deja.derniere = d;
+            }
+            const lignes = [...parClient.values()].sort((a, b) => (Date.parse(b.derniere.createdAt) || 0) - (Date.parse(a.derniere.createdAt) || 0));
+            if (lignes.length === 0) return null;
+            return (
+              <div className="mt-12">
+                <h2 className="text-gray-900 text-lg font-bold mb-1 flex items-center gap-2"><Users size={18} className="text-green-600" />Clients inscrits ({lignes.length})</h2>
+                <p className="text-gray-500 text-xs mb-5">Une ligne par personne, la plus récente en haut. Si quelqu&apos;un a fait plusieurs demandes, tous ses secteurs sont réunis sur sa ligne.</p>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-gray-200">
+                        {["Nom", "Secteur demandé", "Téléphone", "Ville", "Capital", "Date", ""].map((h, i) => (
+                          <th key={i} className="pb-3 text-gray-700 text-xs font-semibold text-left pr-4">{h}</th>
+                        ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {lignes.map(({ derniere: d, secteurs, nb }) => (
+                        <tr key={d.id} className="border-b border-gray-100 hover:bg-green-50 transition-colors align-top">
+                          <td className="py-3 pr-4">
+                            <p className="text-gray-900 font-bold">{d.client.nom}</p>
+                            <p className="text-gray-500 text-xs">{d.client.email}</p>
+                          </td>
+                          <td className="py-3 pr-4">
+                            <div className="flex flex-wrap gap-1">
+                              {secteurs.map((t) => <span key={t} className="px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-700 text-xs rounded-full font-semibold">{t}</span>)}
+                            </div>
+                            {nb > 1 && <p className="text-gray-500 text-[11px] mt-1">{nb} demandes</p>}
+                          </td>
+                          <td className="py-3 text-gray-700 pr-4 whitespace-nowrap">{d.client.telephone || "—"}</td>
+                          <td className="py-3 text-gray-700 pr-4">{d.client.ville || "—"}</td>
+                          <td className="py-3 text-gray-800 pr-4 whitespace-nowrap">{d.client.capital || "—"}</td>
+                          <td className="py-3 text-gray-700 text-xs font-semibold pr-4 whitespace-nowrap">{new Date(d.createdAt).toLocaleDateString("fr-FR")}</td>
+                          <td className="py-3">
+                            <div className="flex items-center gap-1.5">
+                              {d.client.telephone && (
+                                <a href={lienWhatsApp(d.client.telephone, messageDemande(d))} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1.5 bg-[#25D366] hover:bg-[#1ebe5b] text-white rounded-lg text-xs font-bold whitespace-nowrap">WhatsApp</a>
+                              )}
+                              <button onClick={() => setSelectedServerDemande(d)} className="px-2.5 py-1.5 border border-gray-200 hover:bg-green-50 text-gray-700 rounded-lg text-xs font-semibold whitespace-nowrap">Voir la demande</button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
       )}
 
@@ -5877,6 +6003,42 @@ export default function AdminPanelPage() {
                 <p className="text-gray-700 text-xs font-semibold mb-2">Message</p>
                 <p className="text-gray-800 text-sm leading-relaxed">{selectedServerDemande.message}</p>
               </div>
+              {(() => {
+                const d = selectedServerDemande;
+                type ConsultantAvecCand = (typeof consultants)[number] & { candidatureId?: string; nom?: string };
+                const memeSecteur = (consultants as ConsultantAvecCand[]).filter((k) => k.actif !== false && (k.domainesIds ?? []).includes(d.espaceId));
+                const telDe = (k: ConsultantAvecCand) => serverCandidatures.find((c) => c.id === k.candidatureId)?.telephone || "";
+                return (
+                  <div className="p-4 bg-white border border-green-200 rounded-xl">
+                    <p className="text-gray-900 text-sm font-bold mb-1">Consultants de ce secteur</p>
+                    <p className="text-gray-600 text-xs mb-3">{d.consultantPrenom ? <>Consultant choisi : <strong className="text-green-800">{d.consultantPrenom}</strong></> : "Aucun consultant choisi pour l’instant."}</p>
+                    {memeSecteur.length === 0 ? (
+                      <p className="text-gray-500 text-sm italic">Aucun consultant validé dans « {d.espaceTitre} » pour le moment.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {memeSecteur.map((k) => {
+                          const choisi = d.consultantId === k.id;
+                          const tel = telDe(k);
+                          const msg = `Bonjour ${k.prenom}, ici l'équipe Smart Life. Une nouvelle personne demande un accompagnement en « ${d.espaceTitre} » : ${d.client.nom}${d.client.ville ? `, à ${d.client.ville}` : ""}. Êtes-vous disponible pour l'accompagner ?`;
+                          return (
+                            <div key={k.id} className={`flex items-center justify-between gap-2 flex-wrap p-3 rounded-xl border ${choisi ? "border-green-500 bg-green-50" : "border-gray-200"}`}>
+                              <span className="text-gray-900 text-sm font-semibold">{k.prenom}{k.nom ? ` ${k.nom}` : ""}</span>
+                              <div className="flex items-center gap-2">
+                                {tel && <a href={lienWhatsApp(tel, msg)} target="_blank" rel="noopener noreferrer" className="px-3 py-1.5 bg-[#25D366] hover:bg-[#1ebe5b] text-white rounded-lg text-xs font-bold">WhatsApp</a>}
+                                <a href={`/nos-consultants?profil=${encodeURIComponent(k.id)}`} target="_blank" rel="noopener" className="px-3 py-1.5 border border-gray-200 hover:bg-amber-50 text-gray-700 rounded-lg text-xs font-semibold">Profil</a>
+                                <button onClick={() => attribuerConsultant(d.id, choisi ? "" : k.id, choisi ? "" : k.prenom)} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${choisi ? "bg-white border border-gray-300 text-gray-700" : "bg-green-600 hover:bg-green-700 text-white"}`}>{choisi ? "Retirer" : "Choisir"}</button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+              {selectedServerDemande.client.telephone && (
+                <a href={lienWhatsApp(selectedServerDemande.client.telephone, messageDemande(selectedServerDemande))} target="_blank" rel="noopener noreferrer" className="w-full py-2.5 bg-[#25D366] hover:bg-[#1ebe5b] text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2"><MessageSquare size={15} /> Écrire à {selectedServerDemande.client.nom.split(" ")[0]} sur WhatsApp</a>
+              )}
               <div className="flex items-center gap-3"><span className="text-gray-800 text-sm font-semibold">Statut :</span><StatutBadge statut={selectedServerDemande.statut} /></div>
               {selectedServerDemande.noteAdmin && (
                 <div className="p-4 bg-white border border-green-100 rounded-xl">
@@ -5944,9 +6106,12 @@ export default function AdminPanelPage() {
                 <p className="text-gray-800 text-sm leading-relaxed">{selectedCandidatureConsultant.motivation}</p>
               </div>
               <div className="flex items-center gap-3"><span className="text-gray-800 text-sm font-semibold">Statut :</span><StatutBadge statut={selectedCandidatureConsultant.statut} /></div>
+              {confirmSansPhoto === selectedCandidatureConsultant.id && (
+                <p className="text-xs font-semibold text-orange-800 bg-orange-50 border border-orange-200 rounded-lg px-3 py-2">Cette personne n&apos;a pas de photo : sa fiche publique sera sans photo. Touche encore « Valider » pour valider quand même.</p>
+              )}
               {selectedCandidatureConsultant.statut === "en_attente" && (
                 <div className="flex gap-3">
-                  <button onClick={() => { validerCandidatureServeur(selectedCandidatureConsultant.id, "Votre candidature a été validée. Bienvenue dans l'équipe !"); setSelectedCandidatureConsultant(null); }} className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-500 text-gray-900 font-bold rounded-xl flex items-center justify-center gap-2"><CheckCircle size={16} /> Valider</button>
+                  <button onClick={() => { const attendre = !selectedCandidatureConsultant.photoUrl && confirmSansPhoto !== selectedCandidatureConsultant.id; validerCandidatureServeur(selectedCandidatureConsultant.id, "Votre candidature a été validée. Bienvenue dans l'équipe !"); if (!attendre) setSelectedCandidatureConsultant(null); }} className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-500 text-gray-900 font-bold rounded-xl flex items-center justify-center gap-2"><CheckCircle size={16} /> Valider</button>
                   <button onClick={() => { rejeterCandidatureServeur(selectedCandidatureConsultant.id, "Votre candidature a été examinée mais ne correspond pas aux critères actuels."); setSelectedCandidatureConsultant(null); }} className="flex-1 py-3 bg-red-700 hover:bg-red-600 text-gray-900 font-bold rounded-xl flex items-center justify-center gap-2"><XCircle size={16} /> Rejeter</button>
                 </div>
               )}

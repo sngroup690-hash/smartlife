@@ -140,7 +140,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   const body = await req.json();
-  const { statut, noteAdmin, lu } = body;
+  const { statut, noteAdmin, lu, restaurer } = body;
   const all = await readAll();
   const idx = all.findIndex((c) => c.id === id);
   if (idx === -1) {
@@ -152,6 +152,7 @@ export async function PATCH(req: NextRequest) {
   if (noteAdmin !== undefined) patch.noteAdmin = noteAdmin;
   if (lu !== undefined) patch.lu = lu;
   all[idx] = { ...all[idx], ...patch };
+  if (restaurer) delete all[idx].supprimeLe;
   await writeAll(all);
 
   // Quand une candidature est validée, créer automatiquement le consultant côté serveur
@@ -192,11 +193,13 @@ export async function DELETE(req: NextRequest) {
   if (!id) {
     return NextResponse.json({ error: "ID requis." }, { status: 400 });
   }
+  // Corbeille : la candidature est gardée et marquée « supprimée » ; on peut la restaurer
   const all = await readAll();
-  const reste = all.filter((c) => c.id !== id);
-  if (reste.length === all.length) {
+  const idx = all.findIndex((c) => c.id === id);
+  if (idx === -1) {
     return NextResponse.json({ error: "Candidature introuvable." }, { status: 404 });
   }
-  await writeAll(reste);
+  all[idx] = { ...all[idx], supprimeLe: new Date().toISOString() };
+  await writeAll(all);
   return NextResponse.json({ success: true });
 }

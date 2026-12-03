@@ -31,6 +31,7 @@ type AnalyticsData = {
   visitsByReferrer: { referrer: string; count: number }[];
   conversionByDevice: { device: string; visits: number; sales: number; rate: number }[];
   conversionByCountry: { country: string; visits: number; sales: number; rate: number }[];
+  conversionByCity?: { country: string; city: string; visits: number; sales: number; revenue: number; rate: number }[];
   conversionByProduct: { productId: string; productType: string; productName: string; visits: number; sales: number; rate: number }[];
 };
 
@@ -346,6 +347,26 @@ function ConversionTab({ d }: { d: AnalyticsData }) {
             </tr>
           ))}</tbody>
         </table>
+      </SectionCard>
+      <SectionCard title="Conversion par ville (pour cibler les campagnes)">
+        <p className="text-xs text-gray-500 mb-2">Les villes qui achètent le plus en haut. Un taux calculé sur moins de 20 visites est encore peu fiable (affiché en gris).</p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead><tr className="text-gray-400 border-b border-gray-100"><th className="text-left py-1.5">Ville</th><th className="text-left py-1.5">Pays</th><th className="text-right py-1.5">Visites</th><th className="text-right py-1.5">Ventes</th><th className="text-right py-1.5">Montant</th><th className="text-right py-1.5">Taux</th></tr></thead>
+            <tbody>{(d.conversionByCity ?? []).length === 0 ? (
+              <tr><td colSpan={6} className="py-3 text-center text-gray-400">Pas encore de données par ville sur cette période.</td></tr>
+            ) : (d.conversionByCity ?? []).map(r => (
+              <tr key={r.country + r.city} className="border-b border-gray-50">
+                <td className="py-1.5 text-gray-800 font-semibold">{r.city}</td>
+                <td className="py-1.5 text-gray-500">{r.country}</td>
+                <td className="text-right text-blue-500">{r.visits}</td>
+                <td className="text-right text-green-600 font-bold">{r.sales}</td>
+                <td className="text-right text-gray-700">{r.revenue.toLocaleString("fr-FR")} F</td>
+                <td className="text-right"><span className={`px-1.5 py-0.5 rounded text-xs font-bold ${r.visits < 20 ? "bg-gray-50 text-gray-400" : r.rate > 3 ? "bg-green-50 text-green-700" : r.rate > 1 ? "bg-yellow-50 text-yellow-600" : "bg-gray-50 text-gray-500"}`}>{r.rate}%</span></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
       </SectionCard>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <SectionCard title="Conversion par pays">

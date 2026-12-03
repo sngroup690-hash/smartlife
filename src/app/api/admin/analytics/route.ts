@@ -216,6 +216,28 @@ export async function GET(req: NextRequest) {
     .sort((a, b) => b[1].sales - a[1].sales).slice(0, 15)
     .map(([country, v]) => ({ country, visits: v.visits, sales: v.sales, rate: parseFloat(((v.sales / (v.visits || 1)) * 100).toFixed(2)) }));
 
+  const villeConnue = (c?: string) => !!c && !["inconnu", "inconnue", "unknown", "?", "-"].includes(String(c).trim().toLowerCase());
+  const convByCity: Record<string, { visits: number; sales: number; revenue: number }> = {};
+  for (const v of geoVisits) {
+    if (!villeConnue(v.city)) continue;
+    const k = `${v.country}|||${v.city}`;
+    if (!convByCity[k]) convByCity[k] = { visits: 0, sales: 0, revenue: 0 };
+    convByCity[k].visits++;
+  }
+  for (const s of enrichedSales) {
+    if (isUnknownGeo(s.country) || !villeConnue(s.city)) continue;
+    const k = `${s.country}|||${s.city}`;
+    if (!convByCity[k]) convByCity[k] = { visits: 0, sales: 0, revenue: 0 };
+    convByCity[k].sales++;
+    convByCity[k].revenue += s.amount || 0;
+  }
+  const conversionByCity = Object.entries(convByCity)
+    .sort((x, y) => y[1].sales - x[1].sales || y[1].visits - x[1].visits).slice(0, 40)
+    .map(([k, v]) => {
+      const [country, city] = k.split("|||");
+      return { country, city, visits: v.visits, sales: v.sales, revenue: v.revenue, rate: parseFloat(((v.sales / (v.visits || 1)) * 100).toFixed(2)) };
+    });
+
   const convByProduct: Record<string, { visits: number; sales: number; type: string; name: string }> = {};
   for (const v of visits) {
     if (!v.productId) continue;
@@ -272,6 +294,6 @@ export async function GET(req: NextRequest) {
     // Visits
     visitsByDay, visitsByCountry, visitsByCity, visitsByProduct, visitsByDevice, visitsBySource, visitsByChannel, visitsByReferrer,
     // Conversion
-    conversionByDevice, conversionByCountry, conversionByProduct,
+    conversionByDevice, conversionByCountry, conversionByCity, conversionByProduct,
   });
 }
