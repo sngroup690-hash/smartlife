@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { ROLE_CONFIG, type AdminRole } from "@/lib/admin-roles";
 import TableauDeBord from "./TableauDeBord";
+import Acheteurs from "./Acheteurs";
 import { ebooks as staticEbooks } from "@/lib/data";
 import { FORMATIONS as staticFormations } from "@/lib/formations-data";
 import {
@@ -2884,7 +2885,7 @@ function GestionVideos({ formationId, formationTitre }: { formationId: string; f
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type Onglet = "tableau" | "espaces" | "consultants" | "candidatures_consultant" | "candidatures" | "ebooks" | "formations" | "annonces" | "avis" | "temoignages" | "parcours" | "motivations" | "staff" | "about";
+type Onglet = "tableau" | "espaces" | "consultants" | "candidatures_consultant" | "candidatures" | "ebooks" | "formations" | "annonces" | "avis" | "temoignages" | "parcours" | "motivations" | "acheteurs" | "staff" | "about";
 
 type AdminSession = {
   password: string;
@@ -4575,7 +4576,8 @@ export default function AdminPanelPage() {
     { key: "temoignages", label: "Témoignages", icon: <Star size={16} /> },
     { key: "parcours", label: "Parcours Client", icon: <ClipboardList size={16} /> },
     { key: "motivations", label: "Motivations", icon: <MessageSquare size={16} />, badge: unreadMotivationsCount || undefined },
-    { key: "staff", label: "Comptes Staff", icon: <ShieldCheck size={16} /> },
+    { key: "acheteurs", label: "Acheteurs", icon: <ShoppingBag size={16} /> },
+    { key: "staff", label: "Admins (staff)", icon: <ShieldCheck size={16} /> },
     { key: "about", label: "À propos", icon: <UserIcon size={16} /> },
   ];
   const ONGLETS = TOUS_ONGLETS.filter((o) => allowedTabs.includes(o.key));
@@ -5965,6 +5967,10 @@ export default function AdminPanelPage() {
       )}
 
       {/* ══ ONGLET STAFF ══ */}
+      {onglet === "acheteurs" && allowedTabs.includes("acheteurs") && (
+        <Acheteurs adminPassword={adminSession.password} />
+      )}
+
       {onglet === "staff" && allowedTabs.includes("staff") && (
         <GestionStaff adminPassword={adminSession.password} />
       )}

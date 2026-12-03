@@ -521,7 +521,7 @@ export default function AdminEspacesPage() {
             className="px-4 py-2 bg-emerald-900/30 border border-emerald-700/40 hover:bg-emerald-800/40 text-emerald-400 rounded-xl text-sm transition-all disabled:opacity-50">
             {syncing ? "Sync…" : "↻ Sync site"}
           </button>
-          <a href="/admin/accompagnement" className="px-4 py-2 border border-white/20 hover:bg-white/5 text-gray-400 rounded-xl text-sm transition-all">
+          <a href="/admin" className="px-4 py-2 border border-white/20 hover:bg-white/5 text-gray-400 rounded-xl text-sm transition-all">
             Candidatures
           </a>
           <button onClick={() => setAuthed(false)} className="px-4 py-2 border border-white/20 text-gray-400 rounded-xl text-sm">

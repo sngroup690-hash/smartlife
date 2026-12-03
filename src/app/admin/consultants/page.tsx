@@ -326,7 +326,7 @@ export default function AdminConsultantsPage() {
             <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
           </button>
           <a href="/admin/espaces" className="px-4 py-2 bg-white/5 border border-white/20 hover:bg-white/10 text-gray-300 rounded-xl text-sm transition-all">🏢 Espaces</a>
-          <a href="/admin/accompagnement" className="px-4 py-2 border border-white/20 text-gray-400 rounded-xl text-sm">Candidatures</a>
+          <a href="/admin" className="px-4 py-2 border border-white/20 text-gray-400 rounded-xl text-sm">Candidatures</a>
           <a href="/admin/reviews" className="px-4 py-2 bg-[#E8B800]/10 border border-[#E8B800]/30 hover:bg-[#E8B800]/20 text-[#E8B800] font-bold rounded-xl text-sm flex items-center gap-1.5">⭐ Avis consultants</a>
           <button onClick={() => setAuthed(false)} className="px-4 py-2 border border-white/20 text-gray-400 rounded-xl text-sm">Déconnexion</button>
         </div>
