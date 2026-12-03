@@ -45,6 +45,9 @@ export default function ChoixModeleCouverture({ adminPassword, ebookId, titre, d
   const [autoEnCours, setAutoEnCours] = useState(false);
   const [version, setVersion] = useState(0);
   const [envoiPhoto, setEnvoiPhoto] = useState(false);
+  const [candidats, setCandidats] = useState<{ vignette: string; grande: string; source: string; alt?: string }[]>([]);
+  const [source, setSource] = useState("");
+  const [essai, setEssai] = useState(0);
   const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Couverture déjà faite avec un modèle : on reprend ses réglages.
@@ -114,12 +117,14 @@ export default function ChoixModeleCouverture({ adminPassword, ebookId, titre, d
     setOuvert(true); setT(leTitre); setAutoEnCours(true); setEtat(""); setMessage("Création de la couverture à partir du titre… (30 secondes environ)");
     try {
       const f = new FormData();
-      f.set("auto", "1"); f.set("titre", leTitre); f.set("description", texteBrut(description));
+      f.set("auto", "1"); f.set("titre", leTitre); f.set("description", texteBrut(description)); f.set("variante", String(essai));
+      setEssai((n) => n + 1);
       const r = await fetch("/api/admin/couverture-modele", { method: "POST", headers: { "x-admin-password": adminPassword }, body: f });
       const d = await r.json();
       if (!r.ok || !d.cle) throw new Error(d.error || "Création impossible");
       setVignettes({}); setImage(null); setImage3d(false); setImageGardee(true);
       setPropositions(d.propositions); setTousLesModeles(false); setModele(d.propositions[0]); setCle(d.cle);
+      setCandidats(d.candidats || []); setSource(d.par || "");
       setMessage(d.avecPhoto ? "Voici 7 couvertures pour ce guide. Choisissez celle qui vous plaît, modifiez les textes si besoin, puis cliquez sur « Utiliser cette couverture »." : "Le moteur d'images n'a pas répondu : la couverture a été faite sans photo. Réessayez avec « Autre photo ».");
     } catch (e) {
       setEtat("erreur"); setMessage((e as Error).message);
@@ -150,15 +155,17 @@ export default function ChoixModeleCouverture({ adminPassword, ebookId, titre, d
   }
 
   // Remplacer seulement la photo du livre : le titre et le dessin restent.
-  async function remplacerPhoto(fichier: File) {
+  async function remplacerPhoto(fichier: File | string) {
     setEnvoiPhoto(true); setEtat(""); setMessage("Remplacement de la photo…");
     try {
       const f = formulaire(false);
-      f.delete("sansImage"); f.set("remplacerPhoto", "1"); f.set("image", fichier, fichier.name);
+      f.delete("sansImage"); f.set("remplacerPhoto", "1");
+      if (typeof fichier === "string") f.set("photoUrl", fichier); else f.set("image", fichier, fichier.name);
       const r = await fetch("/api/admin/couverture-modele", { method: "POST", headers: { "x-admin-password": adminPassword }, body: f });
       const d = await r.json();
       if (!r.ok || !d.cle) throw new Error(d.error || "Remplacement impossible");
       setCle(d.cle); setImage(null); setImage3d(false); setImageGardee(true); setVignettes({}); setVersion((v) => v + 1);
+      if (typeof fichier === "string") setSource("");
       setMessage("Photo remplacée. Cliquez sur « Utiliser cette couverture » pour la garder.");
     } catch (e) {
       setEtat("erreur"); setMessage((e as Error).message);
@@ -255,6 +262,22 @@ export default function ChoixModeleCouverture({ adminPassword, ebookId, titre, d
         </label>
       </div>
       {(autoEnCours || envoiPhoto) && <p className="text-xs text-green-700">{message}</p>}
+      {source && !autoEnCours && <p className="text-[11px] text-gray-500">Photo créée par : {source}</p>}
+      {candidats.length > 0 && (
+        <div>
+          <p className="text-xs font-semibold text-gray-700 mb-1">Ou prenez une vraie photo trouvée dans les banques d&apos;images (cliquez pour la mettre sur le livre)</p>
+          <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+            {candidats.map((c) => (
+              <button key={c.grande} type="button" disabled={envoiPhoto} onClick={() => { void remplacerPhoto(c.grande); }}
+                className="relative rounded-lg overflow-hidden border border-gray-200 hover:border-green-600 disabled:opacity-50" title={c.alt || c.source}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={c.vignette} alt={c.alt || c.source} className="w-full aspect-[3/4] object-cover" loading="lazy" />
+                <span className="absolute bottom-0 inset-x-0 bg-black/60 text-white text-[10px] px-1 py-0.5">{c.source}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div>
         <p className="text-xs font-semibold text-gray-700 mb-2">1. Choisissez un modèle</p>

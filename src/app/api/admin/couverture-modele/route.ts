@@ -4,7 +4,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isValidAdminPassword } from "@/lib/admin-auth";
 import { dessinerCouverture, dessinerFaceLivre } from "@/lib/modeles-couverture";
-import { photoDuTitre } from "@/lib/couverture-auto";
+import { photosDuTitre, telechargerPhotoBanque } from "@/lib/couverture-auto";
 import { MODELES_COUVERTURE } from "@/lib/modeles-couverture-liste";
 import {
   lireConfig, enregistrerConfig, enregistrerImage, nouvelleCle, prixAffiches,
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
     const titre = texte("titre", 140).trim();
     if (!titre) return NextResponse.json({ error: "Écrivez d'abord le titre du guide." }, { status: 400 });
     const graine = Math.floor(Math.random() * 1_000_000);
-    const photo = await photoDuTitre(titre, texte("description", 600), graine);
+    const { photo, candidats } = await photosDuTitre(titre, texte("description", 600), graine, Number(f.get("variante")) || 0);
     const face = await dessinerFaceLivre(titre, photo?.image ?? null, graine % 3, photo?.rogner ?? 0);
     const cle = nouvelleCle();
     const ids = MODELES_COUVERTURE.map((m) => m.id).sort(() => Math.random() - 0.5).slice(0, 7);
@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
     if (photo) cfgAuto.face!.photo = await enregistrerImage(cle, photo.image, "jpg");
     cfgAuto.image = await enregistrerImage(cle, face, "jpg");
     await enregistrerConfig(cle, cfgAuto);
-    return NextResponse.json({ success: true, cle, propositions: ids, avecPhoto: !!photo });
+    return NextResponse.json({ success: true, cle, propositions: ids, avecPhoto: !!photo, par: photo?.par || "", candidats });
   }
 
   const modele = texte("modele", 40);
@@ -74,6 +74,13 @@ export async function POST(req: NextRequest) {
     nouvelle = { donnees: Buffer.from(await fichier.arrayBuffer()), ext };
   }
   const garder = f.get("sansImage") !== "1";
+  // Photo choisie dans une banque (Pexels, Pixabay, Nappy) : téléchargée par le serveur.
+  const photoUrl = texte("photoUrl", 600);
+  if (photoUrl && !nouvelle) {
+    const b = await telechargerPhotoBanque(photoUrl);
+    if (!b) return NextResponse.json({ error: "Impossible de récupérer cette photo." }, { status: 400 });
+    nouvelle = { donnees: b, ext: "jpg" };
+  }
 
   // Remplacer seulement la photo de la face du livre (le titre et le dessin restent).
   if (f.get("remplacerPhoto") === "1") {

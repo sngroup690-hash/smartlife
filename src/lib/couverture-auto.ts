@@ -42,14 +42,63 @@ async function parPollinations(prompt: string, graine: number): Promise<Buffer |
   } catch { return null; }
 }
 
+export type PhotoBanque = { vignette: string; grande: string; source: string; alt?: string };
+export type ResultatPhoto = { image: Buffer; rogner: number; par: string } | null;
+
+const RELAIS = (process.env.RELAIS_URL || process.env.NEXT_PUBLIC_RELAIS_URL || "https://relais.smartbookcm.com").replace(/\/$/, "");
+const HOTES_BANQUES = /^https:\/\/(images\.pexels\.com|cdn\.pixabay\.com|pixabay\.com|images\.nappy\.co)\//;
+
+/** Télécharge une photo de banque (Pexels, Pixabay, Nappy) : seulement ces adresses-là. */
+export async function telechargerPhotoBanque(url: string): Promise<Buffer | null> {
+  if (!HOTES_BANQUES.test(url)) return null;
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    if (!r.ok || !/^image\/(jpeg|png|webp)/.test(r.headers.get("content-type") || "")) return null;
+    const b = Buffer.from(await r.arrayBuffer());
+    return b.length > 10_000 && b.length < 15_000_000 ? b : null;
+  } catch { return null; }
+}
+
+/** Le relais de Smart Book cherche partout : IA (Agnes, FLUX de Cloudflare, Pollinations) + banques (Nappy, Pexels, Pixabay). */
+async function parRelais(titre: string, description: string, variante: number) {
+  try {
+    const r = await fetch(`${RELAIS}/smartlife/photos-couverture`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ titre, description: description.slice(0, 600), variante }),
+      signal: AbortSignal.timeout(150_000),
+    });
+    if (!r.ok) return null;
+    const d = await r.json() as { image?: string | null; par?: string; rogner?: number; candidats?: PhotoBanque[] };
+    const m = typeof d.image === "string" ? d.image.match(/^data:image\/[a-z]+;base64,(.+)$/) : null;
+    return {
+      image: m ? Buffer.from(m[1], "base64") : null, par: d.par || "", rogner: Number(d.rogner) || 0,
+      candidats: (d.candidats || []).filter((c) => HOTES_BANQUES.test(c.grande || "")).slice(0, 12),
+    };
+  } catch { return null; }
+}
+
+/** Photo du guide : d'abord le relais (IA + banques), sinon nos moteurs à nous. Renvoie aussi les photos de banque à choisir. */
+export async function photosDuTitre(titre: string, description: string, graine: number, variante = 0): Promise<{ photo: ResultatPhoto; candidats: PhotoBanque[] }> {
+  const rel = await parRelais(titre, description, variante);
+  const candidats = rel?.candidats ?? [];
+  if (rel?.image) return { photo: { image: rel.image, rogner: rel.rogner, par: rel.par }, candidats };
+  const seul = await photoDuTitre(titre, description, graine);
+  if (seul) return { photo: seul, candidats };
+  for (const c of candidats.slice(0, 3)) {
+    const b = await telechargerPhotoBanque(c.grande);
+    if (b) return { photo: { image: b, rogner: 0, par: c.source }, candidats };
+  }
+  return { photo: null, candidats };
+}
+
 /** Photo d'illustration du guide, ou null si aucun moteur n'a répondu. `rogner` : marque en bas à couper. */
-export async function photoDuTitre(titre: string, description: string, graine: number): Promise<{ image: Buffer; rogner: number } | null> {
+export async function photoDuTitre(titre: string, description: string, graine: number): Promise<ResultatPhoto> {
   const prompt = consigne(titre, description);
   const a = await parAgnes(prompt);
-  if (a) return { image: a, rogner: 0 };
+  if (a) return { image: a, rogner: 0, par: "Agnes" };
   for (let i = 0; i < 2; i++) {
     const p = await parPollinations(prompt, graine + i);
-    if (Buffer.isBuffer(p)) return { image: p, rogner: 0.07 };
+    if (Buffer.isBuffer(p)) return { image: p, rogner: 0.07, par: "Pollinations" };
     if (typeof p !== "number") break;
     await new Promise((ok) => setTimeout(ok, p * 1000)); // limite gratuite : on patiente puis on réessaie
   }
