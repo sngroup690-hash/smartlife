@@ -66,7 +66,7 @@ ${entry.photoUrl ? `<p><img src="${entry.photoUrl}" width="120" style="border-ra
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
-  const { prenom, nom, email, telephone, ville, dateNaissance, photoUrl, convention } = body;
+  const { prenom, nom, email, telephone, ville, dateNaissance, photoUrl, convention, domainesIds } = body;
 
   if (!prenom || !nom || !email || !telephone || !ville) {
     return NextResponse.json({ error: "Champs requis manquants." }, { status: 400 });
@@ -85,6 +85,7 @@ export async function POST(req: NextRequest) {
     telephone: telephone.trim(),
     ville: ville.trim(),
     dateNaissance: dateNaissance || undefined,
+    domainesIds: Array.isArray(domainesIds) ? domainesIds.filter((d: unknown) => typeof d === "string").slice(0, 30) : [],
     photoUrl: photoUrl?.trim() || undefined,
     convention: convention ?? false,
     lu: false,
@@ -169,4 +170,22 @@ export async function PATCH(req: NextRequest) {
   }
 
   return NextResponse.json({ success: true, candidature: all[idx] });
+}
+
+export async function DELETE(req: NextRequest) {
+  const pwd = req.nextUrl.searchParams.get("password");
+  const id = req.nextUrl.searchParams.get("id");
+  if (pwd !== ADMIN_PASSWORD) {
+    return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
+  }
+  if (!id) {
+    return NextResponse.json({ error: "ID requis." }, { status: 400 });
+  }
+  const all = await readAll();
+  const reste = all.filter((c) => c.id !== id);
+  if (reste.length === all.length) {
+    return NextResponse.json({ error: "Candidature introuvable." }, { status: 404 });
+  }
+  await writeAll(reste);
+  return NextResponse.json({ success: true });
 }

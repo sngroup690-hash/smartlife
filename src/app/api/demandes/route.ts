@@ -98,3 +98,21 @@ export async function PATCH(req: NextRequest) {
 
   return NextResponse.json({ success: true, demande: all[idx] });
 }
+
+export async function DELETE(req: NextRequest) {
+  const pwd = req.nextUrl.searchParams.get("password");
+  const id = req.nextUrl.searchParams.get("id");
+  if (pwd !== ADMIN_PASSWORD) {
+    return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
+  }
+  if (!id) {
+    return NextResponse.json({ error: "ID requis." }, { status: 400 });
+  }
+  const all = await readAll();
+  const reste = all.filter((d) => d.id !== id);
+  if (reste.length === all.length) {
+    return NextResponse.json({ error: "Demande introuvable." }, { status: 404 });
+  }
+  await writeAll(reste);
+  return NextResponse.json({ success: true });
+}

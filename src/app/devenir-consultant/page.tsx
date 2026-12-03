@@ -6,12 +6,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   CheckCircle, User, Mail, Phone, MapPin, Camera, X,
-  ArrowRight, ArrowLeft, Calendar, Shield, FileCheck,
+  ArrowRight, ArrowLeft, Calendar, Shield, FileCheck, Briefcase,
 } from "lucide-react";
 
 const inputCls =
   "w-full px-4 py-4 bg-white border border-[var(--g-ligne)] rounded-[12px] text-[var(--g-encre)] placeholder-gray-400 focus:outline-none focus:border-[var(--g-encre)] transition-colors text-[16px]";
 const labelCls = "block text-[var(--g-encre)] text-sm font-semibold mb-2";
+
+type Espace = { id: string; titre: string; actif?: boolean };
 
 type FormData = {
   photoUrl: string;
@@ -21,12 +23,13 @@ type FormData = {
   telephone: string;
   ville: string;
   dateNaissance: string;
+  domainesIds: string[];
   convention: boolean;
 };
 
 const VIDE: FormData = {
   photoUrl: "", prenom: "", nom: "", email: "", telephone: "",
-  ville: "", dateNaissance: "", convention: false,
+  ville: "", dateNaissance: "", domainesIds: [], convention: false,
 };
 
 const ETAPES = [
@@ -128,6 +131,14 @@ function DevenirConsultantPage() {
   const [loading, setLoading] = useState(false);
   const [soumis, setSoumis] = useState(false);
   const [erreurs, setErreurs] = useState<Record<string, string>>({});
+  const [espaces, setEspaces] = useState<Espace[]>([]);
+
+  useEffect(() => {
+    fetch("/api/espaces")
+      .then((r) => r.json())
+      .then((d) => setEspaces(((d.espaces ?? []) as Espace[]).filter((e) => e.actif !== false)))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const e = searchParams.get("email");
@@ -162,6 +173,7 @@ function DevenirConsultantPage() {
     if (n === 4) {
       if (!form.ville.trim()) e.ville = "La ville est requise";
       if (!form.dateNaissance) e.dateNaissance = "La date de naissance est requise";
+      if (espaces.length > 0 && form.domainesIds.length === 0) e.domainesIds = "Choisissez au moins un secteur";
     }
     if (n === 5 && !form.convention) e.convention = "Vous devez accepter la convention";
     setErreurs(e);
@@ -221,6 +233,7 @@ function DevenirConsultantPage() {
           telephone: form.telephone.trim(),
           ville: form.ville.trim(),
           dateNaissance: form.dateNaissance,
+          domainesIds: form.domainesIds,
           photoUrl: form.photoUrl || undefined,
           convention: true,
         }),
@@ -404,6 +417,26 @@ function DevenirConsultantPage() {
                   <input type="date" value={form.dateNaissance} onChange={(e) => set("dateNaissance", e.target.value)}
                     className={inputCls} />
                   {erreurs.dateNaissance && <p className="text-red-500 text-xs mt-1.5">{erreurs.dateNaissance}</p>}
+                </div>
+                <div>
+                  <label className={labelCls}>
+                    <Briefcase size={13} className="inline mr-1 text-[var(--g-gris)]" />
+                    Secteur d&apos;activité
+                  </label>
+                  <p className="text-xs text-[var(--g-gris)] mb-2">Touchez un ou plusieurs secteurs</p>
+                  <div className="flex flex-wrap gap-2">
+                    {espaces.map((esp) => {
+                      const choisi = form.domainesIds.includes(esp.id);
+                      return (
+                        <button key={esp.id} type="button"
+                          onClick={() => set("domainesIds", choisi ? form.domainesIds.filter((x) => x !== esp.id) : [...form.domainesIds, esp.id])}
+                          className={`px-3.5 py-2 rounded-full border text-sm font-semibold transition-colors ${choisi ? "bg-[var(--g-vert)] border-[var(--g-vert)] text-white" : "bg-white border-[var(--g-ligne)] text-[var(--g-encre)] hover:border-[var(--g-encre)]"}`}>
+                          {choisi && <CheckCircle size={13} className="inline mr-1 -mt-0.5" />}{esp.titre}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {erreurs.domainesIds && <p className="text-red-500 text-xs mt-1.5">{erreurs.domainesIds}</p>}
                 </div>
               </motion.div>
             )}
