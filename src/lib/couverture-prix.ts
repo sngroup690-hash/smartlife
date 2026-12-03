@@ -147,3 +147,29 @@ export async function genererCouverture(g: Gabarit, prix: number, officiel: numb
   await writeFile(fichier, canvas.toBuffer("image/png"));
   return adresse;
 }
+
+type Livre = { id: string; price?: number; originalPrice?: number; cover?: string };
+
+/** Pour chaque guide qui a un gabarit : la couverture suit toujours le prix de vente et le prix officiel enregistrés. */
+export async function mettreAJourCouvertures(body: { ebooks: Livre[]; overrides?: Record<string, Partial<Livre>> }) {
+  const changees: Record<string, string> = {};
+  for (const e of body.ebooks) {
+    try {
+      const o = body.overrides?.[e.id];
+      const cle = o?.cover ? o : e; // là où la couverture est rangée
+      const prix = Number(o?.price ?? e.price), officiel = Number(o?.originalPrice ?? e.originalPrice);
+      if (!(prix > 0) || !(officiel > prix)) continue;
+      const g = await lireGabarit(e.id);
+      if (!g || !couvertureDuGabarit(g, cle.cover)) continue; // couverture remplacée à la main : on n'y touche pas
+      const voulue = adresseCouverture(g, prix, officiel);
+      const aRanger = [e, o].filter((x): x is Partial<Livre> => !!x && couvertureDuGabarit(g, x.cover) && x.cover !== voulue);
+      if (aRanger.length === 0) continue;
+      const adresse = await genererCouverture(g, prix, officiel);
+      for (const x of aRanger) x.cover = adresse; // la fiche lit la modification (override) avant le guide : les deux suivent
+      changees[e.id] = adresse;
+    } catch (err) {
+      console.warn("[couverture-prix]", e.id, (err as Error).message);
+    }
+  }
+  return changees;
+}

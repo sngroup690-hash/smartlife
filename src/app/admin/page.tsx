@@ -4193,7 +4193,9 @@ export default function AdminPanelPage() {
         // Couvertures redessinées avec les nouveaux prix : l'admin affiche tout de suite la nouvelle image.
         const r = await res.json().catch(() => null) as { couvertures?: Record<string, string> } | null;
         for (const [id, cover] of Object.entries(r?.couvertures || {})) {
-          if (useCatalogueStore.getState().ebooks.some((e) => e.id === id)) useCatalogueStore.getState().modifierEbook(id, { cover });
+          const st = useCatalogueStore.getState();
+          if (st.ebooks.some((e) => e.id === id)) st.modifierEbook(id, { cover });
+          if (st.ebookOverrides[id]?.cover) st.setEbookOverride(id, { cover });
         }
       }
       setEbookSyncStatus(res.ok ? "ok" : "error");
