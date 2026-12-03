@@ -4801,6 +4801,18 @@ export default function AdminPanelPage() {
                           <span>{c.ville}</span>
                           <span>{c.anneesExperience} d&apos;expérience</span>
                         </div>
+                        {(c.domainesIds?.length ?? 0) > 0 && (
+                          <div className="flex flex-wrap gap-1.5 mt-2">
+                            {c.domainesIds.map((id) => {
+                              const espace = espaces.find((e) => e.id === id);
+                              return (
+                                <span key={id} className="px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-700 text-xs rounded-full font-medium">
+                                  {espace ? espace.titre : id}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
                         <p className="text-gray-500 text-xs mt-1">{new Date(c.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</p>
                       </div>
                       <div className="flex items-center gap-2 flex-shrink-0">
@@ -5838,6 +5850,23 @@ export default function AdminPanelPage() {
                     <div key={l}><p className="text-gray-700 text-xs font-semibold">{l}</p><p className="text-gray-900 font-bold">{v}</p></div>
                   ))}
                 </div>
+              </div>
+              <div className="p-4 bg-white border border-green-100 rounded-xl">
+                <p className="text-gray-700 text-xs font-semibold mb-2 flex items-center gap-1.5">Domaines d&apos;activité</p>
+                {(selectedCandidatureConsultant.domainesIds?.length ?? 0) === 0 ? (
+                  <p className="text-gray-400 text-sm italic">Aucun domaine renseigné</p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedCandidatureConsultant.domainesIds.map((id) => {
+                      const espace = espaces.find((e) => e.id === id);
+                      return (
+                        <span key={id} className="px-2.5 py-1 bg-amber-50 border border-amber-200 text-amber-700 text-xs rounded-full font-medium">
+                          {espace ? espace.titre : id}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
               {selectedCandidatureConsultant.portfolioUrl && (
                 <div className="p-4 bg-white border border-green-100 rounded-xl">
