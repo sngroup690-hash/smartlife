@@ -2068,7 +2068,18 @@ function FormulaireEbook({
         <div className="text-xs text-gray-400 flex items-center gap-1">
           {!ebookId && <><Save size={11} className="text-green-500" /> Brouillon sauvegardé</>}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap justify-end">
+          {ebookId && (
+            // Guide déjà en ligne : on peut enregistrer un changement (prix, texte…) à n'importe quelle étape.
+            <button
+              onClick={() => { if (!step1Valid || !form.price || priceError) return; onSave(form); }}
+              disabled={!step1Valid || !form.price || !!priceError}
+              title={priceError || undefined}
+              className="flex items-center gap-2 px-5 py-2.5 bg-[#FFD400] hover:bg-yellow-300 text-black font-bold rounded-xl text-sm disabled:opacity-40 transition-colors"
+            >
+              <Save size={15} /> Enregistrer les modifications
+            </button>
+          )}
           {step > 1 && (
             <button onClick={() => setStep(s => s - 1)}
               className="flex items-center gap-2 px-5 py-2.5 border border-green-200 text-gray-700 rounded-xl text-sm hover:bg-white transition-colors">
