@@ -39,6 +39,9 @@ export default function ChoixModeleCouverture({ adminPassword, titre, descriptio
   const [vignettes, setVignettes] = useState<Record<string, string>>({});
   const [etat, setEtat] = useState<"" | "calcul" | "enregistrement" | "ok" | "erreur">("");
   const [message, setMessage] = useState("");
+  const [propositions, setPropositions] = useState<string[] | null>(null);
+  const [tousLesModeles, setTousLesModeles] = useState(false);
+  const [autoEnCours, setAutoEnCours] = useState(false);
   const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Couverture déjà faite avec un modèle : on reprend ses réglages.
@@ -85,20 +88,42 @@ export default function ChoixModeleCouverture({ adminPassword, titre, descriptio
     }, 600);
     return () => { if (minuteur.current) clearTimeout(minuteur.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ouvert, modele, t, accroche, points, bandeau, image, image3d, prix, prixOfficiel, imageGardee]);
+  }, [ouvert, modele, t, accroche, points, bandeau, image, image3d, prix, prixOfficiel, imageGardee, cle]);
 
   // Petites images des 5 modèles, avec le titre du guide.
   useEffect(() => {
     if (!ouvert) return;
     let fini = false;
     (async () => {
-      for (const m of MODELES_COUVERTURE) {
-        try { const u = await demanderApercu(m.id); if (!fini) setVignettes((v) => ({ ...v, [m.id]: u })); } catch { /* vignette absente */ }
+      const ordre = [...(propositions || []), ...MODELES_COUVERTURE.map((m) => m.id).filter((id) => !propositions?.includes(id))];
+      for (const id of ordre) {
+        try { const u = await demanderApercu(id); if (!fini) setVignettes((v) => ({ ...v, [id]: u })); } catch { /* vignette absente */ }
       }
     })();
     return () => { fini = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ouvert, image, imageGardee]);
+  }, [ouvert, image, imageGardee, cle]);
+
+  // Couverture automatique : le site crée la face du livre à partir du titre, puis propose 7 modèles.
+  async function creerAutomatiquement() {
+    const leTitre = (t || titre).trim();
+    if (!leTitre) { setEtat("erreur"); setMessage("Écrivez d'abord le titre du guide (étape 1 du formulaire)."); return; }
+    setOuvert(true); setT(leTitre); setAutoEnCours(true); setEtat(""); setMessage("Création de la couverture à partir du titre… (30 secondes environ)");
+    try {
+      const f = new FormData();
+      f.set("auto", "1"); f.set("titre", leTitre); f.set("description", texteBrut(description));
+      const r = await fetch("/api/admin/couverture-modele", { method: "POST", headers: { "x-admin-password": adminPassword }, body: f });
+      const d = await r.json();
+      if (!r.ok || !d.cle) throw new Error(d.error || "Création impossible");
+      setVignettes({}); setImage(null); setImage3d(false); setImageGardee(true);
+      setPropositions(d.propositions); setTousLesModeles(false); setModele(d.propositions[0]); setCle(d.cle);
+      setMessage(d.avecPhoto ? "Voici 7 couvertures pour ce guide. Choisissez celle qui vous plaît, modifiez les textes si besoin, puis cliquez sur « Utiliser cette couverture »." : "Le moteur d'images n'a pas répondu : la couverture a été faite sans photo. Réessayez avec « Autre photo ».");
+    } catch (e) {
+      setEtat("erreur"); setMessage((e as Error).message);
+    } finally {
+      setAutoEnCours(false);
+    }
+  }
 
   async function premierePagePdf(fichier: File) {
     setMessage("Lecture de la 1re page du PDF…");
@@ -139,12 +164,21 @@ export default function ChoixModeleCouverture({ adminPassword, titre, descriptio
 
   if (!ouvert) {
     return (
-      <button type="button" onClick={() => { setT((x) => x || titre); setOuvert(true); }}
-        className="w-full mt-2 px-4 py-3 rounded-xl border-2 border-dashed border-green-400 bg-green-50 text-green-800 font-bold text-sm hover:bg-green-100">
-        Créer la couverture avec un modèle
-      </button>
+      <div className="mt-2 space-y-2">
+        <button type="button" onClick={() => { void creerAutomatiquement(); }}
+          className="w-full px-4 py-3 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold text-sm">
+          Créer la couverture à partir du titre
+        </button>
+        <button type="button" onClick={() => { setT((x) => x || titre); setOuvert(true); }}
+          className="w-full px-4 py-3 rounded-xl border-2 border-dashed border-green-400 bg-green-50 text-green-800 font-bold text-sm hover:bg-green-100">
+          Créer la couverture avec un modèle (avec ma propre image)
+        </button>
+        {etat === "erreur" && message && <p className="text-xs text-red-600">{message}</p>}
+      </div>
     );
   }
+
+  const visibles = propositions && !tousLesModeles ? MODELES_COUVERTURE.filter((m) => propositions.includes(m.id)).sort((a, b) => propositions.indexOf(a.id) - propositions.indexOf(b.id)) : MODELES_COUVERTURE;
 
   return (
     <div className="mt-3 p-4 rounded-2xl border border-green-300 bg-white space-y-4">
@@ -153,10 +187,23 @@ export default function ChoixModeleCouverture({ adminPassword, titre, descriptio
         <button type="button" onClick={() => setOuvert(false)} className="text-xs text-gray-500 underline">Fermer</button>
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => { void creerAutomatiquement(); }} disabled={autoEnCours}
+          className="px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white text-xs font-bold disabled:opacity-50">
+          {autoEnCours ? "Création en cours…" : propositions ? "Autre photo" : "Créer la couverture à partir du titre"}
+        </button>
+        {propositions && (
+          <button type="button" onClick={() => setTousLesModeles((x) => !x)} className="px-4 py-2 rounded-lg border border-gray-300 text-gray-800 text-xs font-semibold">
+            {tousLesModeles ? "Voir les 7 propositions" : `Voir les ${MODELES_COUVERTURE.length} modèles`}
+          </button>
+        )}
+      </div>
+      {autoEnCours && <p className="text-xs text-green-700">{message}</p>}
+
       <div>
         <p className="text-xs font-semibold text-gray-700 mb-2">1. Choisissez un modèle</p>
-        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-          {MODELES_COUVERTURE.map((m) => (
+        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-2">
+          {visibles.map((m) => (
             <button key={m.id} type="button" onClick={() => setModele(m.id)}
               className={`rounded-xl overflow-hidden border-2 text-left ${modele === m.id ? "border-green-600 ring-2 ring-green-300" : "border-gray-200"}`}>
               {vignettes[m.id]
@@ -224,7 +271,7 @@ export default function ChoixModeleCouverture({ adminPassword, titre, descriptio
             className="w-full mt-3 px-4 py-3 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold text-sm disabled:opacity-50">
             {etat === "enregistrement" ? "Fabrication…" : "Utiliser cette couverture"}
           </button>
-          {message && <p className={`text-xs mt-2 ${etat === "erreur" ? "text-red-600" : "text-green-700"}`}>{message}</p>}
+          {message && !autoEnCours && <p className={`text-xs mt-2 ${etat === "erreur" ? "text-red-600" : "text-green-700"}`}>{message}</p>}
         </div>
       </div>
     </div>

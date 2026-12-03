@@ -308,7 +308,192 @@ const dore: Dessin = async (ctx, d) => {
   await paiements(ctx, 240, 990, 600, 70, "#8a6d1f", "#ffffff");
 };
 
-const DESSINS: Record<string, Dessin> = { "blanc-vert": blancVert, "vague-verte": vagueVerte, "guide-pratique": guidePratique, "offre-speciale": offreSpeciale, dore };
+
+// ── 10 modèles de plus (03/12, Frank : « ajoute même 15 modèles ») ──────
+const remise = (d: DonneesCouverture) => Math.max(0, Math.round((1 - d.prix / d.prixOfficiel) * 100));
+
+/** Pastille ronde « -70 % ». */
+function pastille(ctx: SKRSContext2D, cx: number, cy: number, r: number, d: DonneesCouverture, fond = ROUGE, texte = "#fff") {
+  ctx.fillStyle = fond; ctx.beginPath();
+  for (let i = 0; i <= 32; i++) {
+    const a = (i / 32) * Math.PI * 2, rr = i % 2 ? r : r * 0.9;
+    const px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr;
+    if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+  }
+  ctx.fill();
+  ecrire(ctx, `-${remise(d)}%`, { x: cx - r * 0.8, y: cy - r * 0.42, w: r * 1.6, h: r * 0.6, max: r * 0.55, poids: 900, couleur: texte, align: "center" });
+  ecrire(ctx, "aujourd'hui", { x: cx - r * 0.8, y: cy + r * 0.2, w: r * 1.6, h: r * 0.3, max: r * 0.22, poids: 700, couleur: texte, align: "center" });
+}
+
+/** Deux cadres de prix côte à côte (officiel barré + promo). */
+function deuxPrix(ctx: SKRSContext2D, d: DonneesCouverture, x: number, y: number, w: number, h: number, o: { fond1: string; fond2: string; texte1: string; texte2: string; bord?: string; croix?: boolean; etiquette1?: string; etiquette2?: string }) {
+  const l = (w - 14) / 2;
+  rect(ctx, x, y, l, h, 14, o.fond1, o.bord);
+  ecrire(ctx, o.etiquette1 ?? "Prix Officiel", { x, y: y + h * 0.1, w: l, h: h * 0.28, max: h * 0.22, poids: 700, couleur: o.texte1, align: "center" });
+  prixBarre(ctx, d.prixOfficiel, x + l / 2, y + h * 0.66, Math.min(h * 0.34, l / 7.5), o.texte1, o.croix ?? true);
+  rect(ctx, x + l + 14, y, l, h, 14, o.fond2);
+  ecrire(ctx, o.etiquette2 ?? "Prix promo", { x: x + l + 14, y: y + h * 0.1, w: l, h: h * 0.28, max: h * 0.22, poids: 700, couleur: o.texte2, align: "center" });
+  ecrire(ctx, fcfa(d.prix, false), { x: x + l + 24, y: y + h * 0.4, w: l - 20, h: h * 0.5, max: h * 0.44, poids: 900, couleur: o.texte2, align: "center" });
+}
+
+async function imageFloue(ctx: SKRSContext2D, d: DonneesCouverture, voile: string) {
+  let im: Image | null = null;
+  if (d.image) { try { im = await loadImage(d.image); } catch { im = null; } }
+  if (im) {
+    const r = Math.max(T / im.width, T / im.height);
+    ctx.save(); ctx.filter = "blur(22px)";
+    ctx.drawImage(im, (T - im.width * r) / 2 - 40, (T - im.height * r) / 2 - 40, im.width * r + 80, im.height * r + 80);
+    ctx.restore();
+  } else {
+    const g = ctx.createLinearGradient(0, 0, T, T); g.addColorStop(0, VERT_FONCE); g.addColorStop(1, "#011a14");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, T, T);
+  }
+  ctx.fillStyle = voile; ctx.fillRect(0, 0, T, T);
+}
+
+const nuitVerte: Dessin = async (ctx, d) => {
+  const g = ctx.createRadialGradient(T / 2, 420, 60, T / 2, 420, 760); g.addColorStop(0, "#0b3d2e"); g.addColorStop(1, "#011a14");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, T, T);
+  ctx.strokeStyle = "rgba(255,212,0,0.35)"; ctx.lineWidth = 2; ctx.strokeRect(28, 28, T - 56, T - 56);
+  await logo(ctx, T / 2, 50, 130, true);
+  ecrire(ctx, d.titre, { x: 60, y: 210, w: 960, h: 140, max: 64, poids: 900, couleur: "#ffffff", align: "center", majuscules: true, interligne: 1.03 });
+  ecrire(ctx, d.accroche, { x: 160, y: 365, w: 760, h: 80, max: 26, min: 14, poids: 500, couleur: "#cfe9dc", align: "center", interligne: 1.2 });
+  podium(ctx, 330, 850, 380, "#1c5a44", "#0b3d2e");
+  await livre(ctx, d, 330, 855, 420);
+  points(ctx, d.points, 600, 500, 430, 28, "#ffffff", "#FFD400", 1.6);
+  deuxPrix(ctx, d, 590, 720, 440, 110, { fond1: "rgba(255,255,255,0.1)", fond2: "#FFD400", texte1: "#ffffff", texte2: "#011a14", bord: "#FFD400" });
+  await paiements(ctx, 240, 985, 600, 70, "#FFD400", "#011a14");
+};
+
+const rougePromo: Dessin = async (ctx, d) => {
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, T, T);
+  const g = ctx.createLinearGradient(0, 0, T, 0); g.addColorStop(0, "#c8102e"); g.addColorStop(1, "#ff6a13");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(T, 0); ctx.lineTo(T, 300); ctx.lineTo(0, 400); ctx.fill();
+  await logo(ctx, 130, 30, 130, true);
+  ecrire(ctx, d.titre, { x: 260, y: 50, w: 780, h: 230, max: 66, poids: 900, couleur: "#ffffff", majuscules: true, interligne: 1.03, ombre: true });
+  podium(ctx, 330, 900, 420, "#f2f2f2", "#d9d9d9");
+  await livre(ctx, d, 330, 905, 520);
+  pastille(ctx, 950, 380, 82, d, "#FFD400", "#c8102e");
+  ecrire(ctx, d.accroche, { x: 630, y: 470, w: 400, h: 160, max: 28, min: 14, poids: 600, couleur: "#222", interligne: 1.2 });
+  points(ctx, d.points, 630, 640, 400, 28, "#222", "#c8102e", 1.55);
+  deuxPrix(ctx, d, 620, 800, 420, 110, { fond1: "#f3f3f3", fond2: "#c8102e", texte1: "#222", texte2: "#ffffff" });
+  await paiements(ctx, 440, 990, 600, 70, "#c8102e", "#ffffff");
+};
+
+const bleuPro: Dessin = async (ctx, d) => {
+  ctx.fillStyle = "#0d2b52"; ctx.fillRect(0, 0, T, T);
+  ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.moveTo(0, 640); ctx.bezierCurveTo(320, 560, 700, 760, T, 600); ctx.lineTo(T, T); ctx.lineTo(0, T); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.06)"; ctx.beginPath(); ctx.arc(900, 160, 260, 0, Math.PI * 2); ctx.fill();
+  await logo(ctx, 900, 40, 140, true);
+  ecrire(ctx, d.titre, { x: 60, y: 70, w: 520, h: 260, max: 70, poids: 900, couleur: "#ffffff", majuscules: true, interligne: 1.02 });
+  ecrire(ctx, d.accroche, { x: 60, y: 350, w: 560, h: 120, max: 26, min: 14, poids: 500, couleur: "#cfe0f5", interligne: 1.22 });
+  points(ctx, d.points, 60, 490, 560, 28, "#ffffff", "#2f9bff", 1.5);
+  podium(ctx, 820, 790, 360, "#eef3fa", "#c9d6e8");
+  await livre(ctx, d, 820, 795, 560);
+  deuxPrix(ctx, d, 60, 800, 560, 120, { fond1: "#eef3fa", fond2: "#2f9bff", texte1: "#0d2b52", texte2: "#ffffff" });
+  await paiements(ctx, 240, 985, 600, 70, "#0d2b52", "#ffffff");
+};
+
+const fondFlou: Dessin = async (ctx, d) => {
+  await imageFloue(ctx, d, "rgba(0,20,10,0.55)");
+  await logo(ctx, T / 2, 30, 130, true);
+  ecrire(ctx, d.titre, { x: 60, y: 200, w: 960, h: 150, max: 68, poids: 900, couleur: "#ffffff", align: "center", majuscules: true, interligne: 1.03, ombre: true });
+  await livre(ctx, d, T / 2, 820, 440);
+  ecrire(ctx, d.accroche, { x: 60, y: 380, w: 260, h: 260, max: 26, min: 14, poids: 600, couleur: "#ffffff", interligne: 1.22 });
+  points(ctx, d.points, 760, 400, 280, 26, "#ffffff", VERT_CLAIR, 1.7);
+  deuxPrix(ctx, d, 220, 845, 640, 110, { fond1: "rgba(255,255,255,0.92)", fond2: JAUNE, texte1: "#1d1d1d", texte2: "#1d1d1d" });
+  await paiements(ctx, 240, 990, 600, 70, VERT, "#ffffff");
+};
+
+const partage: Dessin = async (ctx, d) => {
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, T, T);
+  ctx.fillStyle = VERT_FONCE; ctx.fillRect(0, 0, 520, T);
+  ctx.fillStyle = VERT_CLAIR; ctx.fillRect(520, 0, 12, T);
+  await logo(ctx, 260, 40, 140, true);
+  ecrire(ctx, d.titre, { x: 50, y: 250, w: 430, h: 330, max: 66, poids: 900, couleur: "#ffffff", majuscules: true, interligne: 1.02 });
+  ecrire(ctx, d.accroche, { x: 50, y: 600, w: 430, h: 150, max: 24, min: 14, poids: 500, couleur: "#d8f0dc", interligne: 1.25 });
+  points(ctx, d.points, 50, 770, 440, 26, "#ffffff", VERT_CLAIR, 1.55);
+  podium(ctx, 800, 640, 380, "#f1f1f1", "#d8d8d8");
+  await livre(ctx, d, 800, 645, 500);
+  deuxPrix(ctx, d, 580, 730, 450, 110, { fond1: "#ffffff", fond2: JAUNE, texte1: "#1d1d1d", texte2: "#1d1d1d", bord: VERT });
+  await paiements(ctx, 570, 990, 470, 70, VERT, "#ffffff");
+};
+
+const jauneNoir: Dessin = async (ctx, d) => {
+  ctx.fillStyle = "#FFD400"; ctx.fillRect(0, 0, T, T);
+  ctx.fillStyle = "#111111"; ctx.beginPath(); ctx.moveTo(0, T); ctx.lineTo(0, 700); ctx.lineTo(T, 470); ctx.lineTo(T, T); ctx.fill();
+  await logo(ctx, 940, 30, 120, true);
+  ecrire(ctx, d.titre, { x: 50, y: 60, w: 760, h: 250, max: 84, poids: 900, couleur: "#111111", majuscules: true, interligne: 0.98 });
+  ecrire(ctx, d.accroche, { x: 50, y: 330, w: 520, h: 130, max: 26, min: 14, poids: 600, couleur: "#222", interligne: 1.2 });
+  await livre(ctx, d, 800, 760, 440);
+  points(ctx, d.points, 60, 715, 500, 26, "#ffffff", "#FFD400", 1.45);
+  deuxPrix(ctx, d, 50, 850, 560, 105, { fond1: "#2a2a2a", fond2: "#FFD400", texte1: "#ffffff", texte2: "#111111", croix: true });
+  await paiements(ctx, 620, 990, 420, 70, "#FFD400", "#111111");
+};
+
+const pastelRose: Dessin = async (ctx, d) => {
+  const g = ctx.createLinearGradient(0, 0, T, T); g.addColorStop(0, "#fde7ef"); g.addColorStop(1, "#ffffff");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, T, T);
+  tache(ctx, 960, 140, 190, "rgba(233,30,99,0.10)"); tache(ctx, 100, 900, 170, "rgba(233,30,99,0.08)");
+  await logo(ctx, T / 2, 30, 140);
+  ecrire(ctx, d.titre, { x: 60, y: 205, w: 960, h: 130, max: 62, poids: 900, couleur: "#c2185b", align: "center", majuscules: true, interligne: 1.03 });
+  podium(ctx, 760, 820, 400, "#ffffff", "#f3c6d6");
+  await livre(ctx, d, 760, 825, 480);
+  ecrire(ctx, d.accroche, { x: 60, y: 370, w: 460, h: 190, max: 28, min: 14, poids: 500, couleur: "#3a2a30", interligne: 1.25 });
+  points(ctx, d.points, 60, 590, 460, 28, "#3a2a30", "#e91e63", 1.6);
+  deuxPrix(ctx, d, 60, 820, 440, 110, { fond1: "#ffffff", fond2: "#e91e63", texte1: "#3a2a30", texte2: "#ffffff", bord: "#f3c6d6" });
+  await paiements(ctx, 240, 990, 600, 70, "#c2185b", "#ffffff");
+};
+
+const terre: Dessin = async (ctx, d) => {
+  const g = ctx.createLinearGradient(0, 0, 0, T); g.addColorStop(0, "#f6efe3"); g.addColorStop(1, "#e9dcc4");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, T, T);
+  ctx.fillStyle = "#7a4a1d"; ctx.beginPath(); ctx.moveTo(0, 820); ctx.bezierCurveTo(260, 760, 560, 880, T, 780); ctx.lineTo(T, T); ctx.lineTo(0, T); ctx.fill();
+  ctx.fillStyle = "#3f7d20"; ctx.beginPath(); ctx.moveTo(0, 860); ctx.bezierCurveTo(300, 800, 640, 920, T, 830); ctx.lineTo(T, T); ctx.lineTo(0, T); ctx.fill();
+  await logo(ctx, 150, 30, 130);
+  ecrire(ctx, d.titre, { x: 290, y: 50, w: 740, h: 200, max: 70, poids: 900, couleur: "#5a3412", majuscules: true, interligne: 1.02 });
+  podium(ctx, 310, 760, 380, "#fffaf0", "#d8c7a6");
+  await livre(ctx, d, 310, 765, 470);
+  ecrire(ctx, d.accroche, { x: 580, y: 290, w: 450, h: 150, max: 27, min: 14, poids: 500, couleur: "#3b2a18", interligne: 1.22 });
+  points(ctx, d.points, 580, 460, 450, 28, "#3b2a18", "#3f7d20", 1.55);
+  deuxPrix(ctx, d, 580, 640, 450, 110, { fond1: "#fffaf0", fond2: "#e0a526", texte1: "#3b2a18", texte2: "#2b1a08", bord: "#d8c7a6" });
+  await paiements(ctx, 240, 990, 600, 70, "#5a3412", "#ffffff");
+};
+
+const minimalBlanc: Dessin = async (ctx, d) => {
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, T, T);
+  ctx.strokeStyle = VERT; ctx.lineWidth = 3; ctx.strokeRect(40, 40, T - 80, T - 80);
+  await logo(ctx, T / 2, 60, 120);
+  podium(ctx, T / 2, 560, 360, "#f4f4f4", "#e0e0e0");
+  await livre(ctx, d, T / 2, 565, 340);
+  ecrire(ctx, d.titre, { x: 90, y: 610, w: 900, h: 120, max: 56, poids: 900, couleur: "#111", align: "center", majuscules: true, interligne: 1.03 });
+  ecrire(ctx, d.accroche, { x: 140, y: 740, w: 800, h: 70, max: 24, min: 13, poids: 500, couleur: "#555", align: "center", interligne: 1.2 });
+  deuxPrix(ctx, d, 250, 820, 580, 100, { fond1: "#ffffff", fond2: VERT, texte1: "#111", texte2: "#ffffff", bord: "#dddddd" });
+  await paiements(ctx, 240, 945, 600, 64, VERT, "#ffffff");
+};
+
+const badgeVert: Dessin = async (ctx, d) => {
+  const g = ctx.createLinearGradient(0, 0, T, T); g.addColorStop(0, VERT_CLAIR); g.addColorStop(1, VERT);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, T, T);
+  ctx.fillStyle = "rgba(255,255,255,0.12)"; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(120 + i * 180, 1000 - (i % 2) * 60, 90, 0, Math.PI * 2); ctx.fill(); }
+  const basTitre = ecrire(ctx, d.titre, { x: 280, y: 80, w: 720, h: 220, max: 64, poids: 900, couleur: VERT_FONCE, majuscules: true, interligne: 1.03, simuler: true });
+  rect(ctx, 40, 40, T - 80, Math.max(200, basTitre - 40 + 40), 30, "#ffffff");
+  await logo(ctx, 150, 60, 130);
+  ecrire(ctx, d.titre, { x: 280, y: 80, w: 720, h: 220, max: 64, poids: 900, couleur: VERT_FONCE, majuscules: true, interligne: 1.03 });
+  podium(ctx, 330, 900, 400, "#ffffff", "#cfe8c0");
+  await livre(ctx, d, 330, 905, 500);
+  pastille(ctx, 560, 420, 85, d);
+  ecrire(ctx, d.accroche, { x: 620, y: 520, w: 420, h: 120, max: 25, min: 14, poids: 600, couleur: "#ffffff", interligne: 1.22 });
+  points(ctx, d.points, 620, 650, 420, 27, "#ffffff", VERT_FONCE, 1.5);
+  deuxPrix(ctx, d, 610, 850, 430, 110, { fond1: "#ffffff", fond2: JAUNE, texte1: "#1d1d1d", texte2: "#1d1d1d" });
+  await paiements(ctx, 440, 985, 600, 70, VERT_FONCE, "#ffffff");
+};
+
+const DESSINS: Record<string, Dessin> = {
+  "blanc-vert": blancVert, "vague-verte": vagueVerte, "guide-pratique": guidePratique, "offre-speciale": offreSpeciale, dore,
+  "nuit-verte": nuitVerte, "rouge-promo": rougePromo, "bleu-pro": bleuPro, "fond-flou": fondFlou, partage, "jaune-noir": jauneNoir,
+  "pastel-rose": pastelRose, terre, "minimal-blanc": minimalBlanc, "badge-vert": badgeVert,
+};
 
 /** Fabrique la couverture et renvoie l'image PNG. */
 export async function dessinerCouverture(d: DonneesCouverture, largeur = T): Promise<Buffer> {
@@ -318,4 +503,42 @@ export async function dessinerCouverture(d: DonneesCouverture, largeur = T): Pro
   if (largeur !== T) ctx.scale(largeur / T, largeur / T);
   await (DESSINS[d.modele] || blancVert)(ctx, d);
   return canvas.toBuffer("image/png");
+}
+
+/** Face avant d'un livre (couverture plate 700 × 1000) faite à partir du titre et d'une photo. */
+export async function dessinerFaceLivre(titre: string, photo: Buffer | null, variante = 0, rogner = 0): Promise<Buffer> {
+  polices();
+  const W = 700, H = 1000;
+  const canvas = createCanvas(W, H);
+  const ctx = canvas.getContext("2d");
+  const fonds = [["#011A14", "#0B3D2E"], ["#0f5f22", "#23a832"], ["#1b1b1b", "#3a3a3a"]][variante % 3];
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, fonds[1]); g.addColorStop(1, fonds[0]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // Photo en haut, fondue dans le bas vert
+  const haut = 600;
+  if (photo) {
+    try {
+      const im = await loadImage(photo);
+      const ih = im.height * (1 - rogner);
+      const r = Math.max(W / im.width, haut / ih), sw = W / r, sh = haut / r;
+      ctx.drawImage(im, (im.width - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, W, haut);
+    } catch { /* sans photo */ }
+  }
+  const fondu = ctx.createLinearGradient(0, haut - 240, 0, haut + 10);
+  fondu.addColorStop(0, "rgba(0,0,0,0)"); fondu.addColorStop(1, fonds[0]);
+  ctx.fillStyle = fondu; ctx.fillRect(0, haut - 240, W, 250);
+  ctx.fillStyle = fonds[0]; ctx.fillRect(0, haut, W, H - haut);
+  // Logo en haut
+  await logo(ctx, W / 2, 28, 130, true);
+  // Bandeau jaune
+  ctx.font = "26px M800";
+  const lb = ctx.measureText("GUIDE PRATIQUE").width + 50;
+  rect(ctx, (W - lb) / 2, 520, lb, 52, 26, "#FFD400");
+  ecrire(ctx, "GUIDE PRATIQUE", { x: (W - lb) / 2, y: 532, w: lb, h: 30, max: 26, poids: 800, couleur: "#011A14", align: "center" });
+  // Titre
+  ecrire(ctx, titre, { x: 50, y: 600, w: W - 100, h: 300, max: 76, min: 30, poids: 900, couleur: "#ffffff", align: "center", majuscules: true, interligne: 1.04, ombre: true });
+  // Filet et signature
+  ctx.fillStyle = "#FFD400"; ctx.fillRect(W / 2 - 60, 925, 120, 5);
+  ecrire(ctx, "SMART LIFE", { x: 0, y: 945, w: W, h: 30, max: 24, poids: 700, couleur: "#cfe9d8", align: "center" });
+  return canvas.toBuffer("image/jpeg", 90);
 }

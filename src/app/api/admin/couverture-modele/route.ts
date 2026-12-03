@@ -3,7 +3,8 @@
 // POST (formulaire)      → apercu=1 : image PNG réduite ; sinon : fabrique et renvoie { cover, cle }
 import { NextRequest, NextResponse } from "next/server";
 import { isValidAdminPassword } from "@/lib/admin-auth";
-import { dessinerCouverture } from "@/lib/modeles-couverture";
+import { dessinerCouverture, dessinerFaceLivre } from "@/lib/modeles-couverture";
+import { photoDuTitre } from "@/lib/couverture-auto";
 import { MODELES_COUVERTURE } from "@/lib/modeles-couverture-liste";
 import {
   lireConfig, enregistrerConfig, enregistrerImage, imageDe, nouvelleCle, prixAffiches,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/couverture-modele-stockage";
 
 export const runtime = "nodejs";
+export const maxDuration = 180;
 
 const autorise = (req: NextRequest) => isValidAdminPassword(req.headers.get("x-admin-password"));
 
@@ -30,6 +32,22 @@ export async function POST(req: NextRequest) {
   if (!f) return NextResponse.json({ error: "Données manquantes" }, { status: 400 });
 
   const texte = (k: string, max: number) => String(f.get(k) ?? "").slice(0, max);
+
+  // Création automatique : photo à partir du titre + face du livre, puis 7 modèles proposés.
+  if (f.get("auto") === "1") {
+    const titre = texte("titre", 140).trim();
+    if (!titre) return NextResponse.json({ error: "Écrivez d'abord le titre du guide." }, { status: 400 });
+    const graine = Math.floor(Math.random() * 1_000_000);
+    const photo = await photoDuTitre(titre, texte("description", 600), graine);
+    const face = await dessinerFaceLivre(titre, photo?.image ?? null, graine % 3, photo?.rogner ?? 0);
+    const cle = nouvelleCle();
+    const ids = MODELES_COUVERTURE.map((m) => m.id).sort(() => Math.random() - 0.5).slice(0, 7);
+    const cfgAuto: ConfigModele = { modele: ids[0], titre, accroche: "", points: [], image3d: false };
+    cfgAuto.image = await enregistrerImage(cle, face, "jpg");
+    await enregistrerConfig(cle, cfgAuto);
+    return NextResponse.json({ success: true, cle, propositions: ids, avecPhoto: !!photo });
+  }
+
   const modele = texte("modele", 40);
   if (!MODELES_COUVERTURE.some((m) => m.id === modele)) return NextResponse.json({ error: "Modèle inconnu" }, { status: 400 });
   let points: string[] = [];
