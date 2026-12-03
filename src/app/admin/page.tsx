@@ -2915,6 +2915,7 @@ type ServerCandidatureConsultant = {
   ville: string;
   anneesExperience: string;
   domainesIds: string[];
+  domainesTitres?: string[];
   motivation: string;
   portfolioUrl?: string;
   statut: "en_attente" | "validee" | "rejetee";
@@ -4081,6 +4082,7 @@ export default function AdminPanelPage() {
   const [selectedCandidatureConsultant, setSelectedCandidatureConsultant] = useState<ServerCandidatureConsultant | null>(null);
   const [filtreCandStatut, setFiltreCandStatut] = useState<"en_attente" | "validee" | "rejetee" | "toutes">("en_attente");
   const [filtreCandSecteur, setFiltreCandSecteur] = useState<string>("tous");
+  const [confirmSuppr, setConfirmSuppr] = useState<string | null>(null);
 
   type AnnouncementItem = { id: string; text: string; active: boolean; color: "yellow" | "green" | "red" | "blue" | "custom"; link?: string; linkText?: string; bgColor?: string; textColor?: string; btnBgColor?: string; btnTextColor?: string };
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
@@ -4417,8 +4419,9 @@ export default function AdminPanelPage() {
     } catch { /* silencieux */ }
   }
 
-  async function supprimerDemandeServeur(id: string, libelle: string) {
-    if (!confirm(`Supprimer définitivement la demande « ${libelle} » ?`)) return;
+  async function supprimerDemandeServeur(id: string, _libelle: string) {
+    if (confirmSuppr !== id) { setConfirmSuppr(id); setTimeout(() => setConfirmSuppr((v) => (v === id ? null : v)), 5000); return; }
+    setConfirmSuppr(null);
     try {
       const res = await fetch(`/api/demandes?password=${adminSession!.password}&id=${id}`, { method: "DELETE" });
       if (!res.ok) { alert("La suppression a échoué. Réessayez."); return; }
@@ -4455,8 +4458,9 @@ export default function AdminPanelPage() {
     } catch { /* silencieux */ }
   }
 
-  async function supprimerCandidatureServeur(id: string, nomComplet: string) {
-    if (!confirm(`Supprimer définitivement la candidature de ${nomComplet} ?`)) return;
+  async function supprimerCandidatureServeur(id: string, _nomComplet: string) {
+    if (confirmSuppr !== id) { setConfirmSuppr(id); setTimeout(() => setConfirmSuppr((v) => (v === id ? null : v)), 5000); return; }
+    setConfirmSuppr(null);
     try {
       const res = await fetch(`/api/candidatures?password=${adminSession!.password}&id=${id}`, { method: "DELETE" });
       if (!res.ok) { alert("La suppression a échoué. Réessayez."); return; }
@@ -4812,7 +4816,7 @@ export default function AdminPanelPage() {
               {(() => {
                 const secteursPresents = Array.from(new Set(serverCandidatures.flatMap((c) => c.domainesIds ?? [])));
                 if (secteursPresents.length === 0) return null;
-                const nomSecteur = (id: string) => espaces.find((e) => e.id === id)?.titre ?? "Espace supprimé du site";
+                const nomSecteur = (id: string) => espaces.find((e) => e.id === id)?.titre ?? serverCandidatures.map((c) => c.domainesTitres?.[(c.domainesIds ?? []).indexOf(id)]).find(Boolean) ?? "Espace supprimé (nom perdu)";
                 return (
                   <div className="flex items-center gap-2 mb-6 flex-wrap">
                     <span className="text-gray-700 text-xs font-semibold">Secteur :</span>
@@ -4850,11 +4854,12 @@ export default function AdminPanelPage() {
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 mt-2">
                           <span className="text-gray-700 text-xs font-semibold">Secteur :</span>
-                          {(c.domainesIds?.length ?? 0) > 0 ? c.domainesIds.map((id) => {
+                          {(c.domainesIds?.length ?? 0) > 0 ? c.domainesIds.map((id, i) => {
                             const espace = espaces.find((e) => e.id === id);
+                            const titreGarde = c.domainesTitres?.[i];
                             return (
                               <span key={id} className="px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-700 text-xs rounded-full font-semibold">
-                                {espace ? espace.titre : "Espace supprimé du site"}
+                                {espace ? espace.titre : titreGarde || "Espace supprimé (nom perdu)"}
                               </span>
                             );
                           }) : <span className="text-gray-400 text-xs italic">non renseigné</span>}
@@ -4869,7 +4874,7 @@ export default function AdminPanelPage() {
                           </>
                         )}
                         <button onClick={() => setSelectedCandidatureConsultant(c)} className="flex items-center gap-1.5 px-3 py-2 border border-gray-200 hover:bg-green-50 text-gray-700 rounded-xl text-xs transition-all"><Eye size={13} /> Détails</button>
-                        <button onClick={() => supprimerCandidatureServeur(c.id, `${c.prenom} ${c.nom}`)} className="p-2 border border-gray-200 hover:bg-red-600 hover:border-red-600 text-gray-500 hover:text-white rounded-lg transition-all" title="Supprimer la candidature"><Trash2 size={15} /></button>
+                        <button onClick={() => supprimerCandidatureServeur(c.id, `${c.prenom} ${c.nom}`)} className={`border rounded-lg transition-all text-xs font-bold ${confirmSuppr === c.id ? "px-3 py-2 bg-red-600 border-red-600 text-white" : "p-2 border-gray-200 hover:bg-red-600 hover:border-red-600 text-gray-500 hover:text-white"}`} title="Supprimer la candidature">{confirmSuppr === c.id ? "Confirmer la suppression" : <Trash2 size={15} />}</button>
                       </div>
                     </div>
                   </div>
@@ -4932,7 +4937,7 @@ export default function AdminPanelPage() {
                         </>
                       )}
                       <button onClick={() => setSelectedServerDemande(d)} className="flex items-center gap-1.5 px-3 py-2 border border-gray-200 hover:bg-green-50 text-gray-700 rounded-xl text-xs transition-all"><Eye size={13} /> Détails</button>
-                      <button onClick={() => supprimerDemandeServeur(d.id, `${d.espaceTitre} — ${d.client.nom}`)} className="p-2 border border-gray-200 hover:bg-red-600 hover:border-red-600 text-gray-500 hover:text-white rounded-lg transition-all" title="Supprimer la demande"><Trash2 size={15} /></button>
+                      <button onClick={() => supprimerDemandeServeur(d.id, `${d.espaceTitre} — ${d.client.nom}`)} className={`border rounded-lg transition-all text-xs font-bold ${confirmSuppr === d.id ? "px-3 py-2 bg-red-600 border-red-600 text-white" : "p-2 border-gray-200 hover:bg-red-600 hover:border-red-600 text-gray-500 hover:text-white"}`} title="Supprimer la demande">{confirmSuppr === d.id ? "Confirmer la suppression" : <Trash2 size={15} />}</button>
                     </div>
                   </div>
                 </div>
@@ -5905,11 +5910,12 @@ export default function AdminPanelPage() {
                   <p className="text-gray-400 text-sm italic">Aucun domaine renseigné</p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
-                    {selectedCandidatureConsultant.domainesIds.map((id) => {
+                    {selectedCandidatureConsultant.domainesIds.map((id, i) => {
                       const espace = espaces.find((e) => e.id === id);
+                      const titreGarde = selectedCandidatureConsultant.domainesTitres?.[i];
                       return (
                         <span key={id} className="px-2.5 py-1 bg-amber-50 border border-amber-200 text-amber-700 text-xs rounded-full font-medium">
-                          {espace ? espace.titre : "Espace supprimé du site"}
+                          {espace ? espace.titre : titreGarde || "Espace supprimé (nom perdu)"}
                         </span>
                       );
                     })}
@@ -5933,7 +5939,7 @@ export default function AdminPanelPage() {
                   <button onClick={() => { rejeterCandidatureServeur(selectedCandidatureConsultant.id, "Votre candidature a été examinée mais ne correspond pas aux critères actuels."); setSelectedCandidatureConsultant(null); }} className="flex-1 py-3 bg-red-700 hover:bg-red-600 text-gray-900 font-bold rounded-xl flex items-center justify-center gap-2"><XCircle size={16} /> Rejeter</button>
                 </div>
               )}
-              <button onClick={() => supprimerCandidatureServeur(selectedCandidatureConsultant.id, `${selectedCandidatureConsultant.prenom} ${selectedCandidatureConsultant.nom}`)} className="w-full py-2.5 border border-gray-300 hover:bg-red-50 hover:border-red-400 text-gray-600 hover:text-red-700 text-sm font-semibold rounded-xl flex items-center justify-center gap-2"><Trash2 size={15} /> Supprimer cette candidature</button>
+              <button onClick={() => supprimerCandidatureServeur(selectedCandidatureConsultant.id, `${selectedCandidatureConsultant.prenom} ${selectedCandidatureConsultant.nom}`)} className="w-full py-2.5 border border-gray-300 hover:bg-red-50 hover:border-red-400 text-gray-600 hover:text-red-700 text-sm font-semibold rounded-xl flex items-center justify-center gap-2"><Trash2 size={15} /> {confirmSuppr === selectedCandidatureConsultant.id ? "Touchez encore pour confirmer la suppression" : "Supprimer cette candidature"}</button>
             </div>
           </div>
         </div>

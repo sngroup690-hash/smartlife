@@ -2,6 +2,7 @@
 import { readFile, writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { enregistrerCandidature } from "@/lib/smart-crm";
+import { espaces as STATIC_ESPACES } from "@/lib/accompagnement-data";
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const FILE = path.join(process.cwd(), "private", "candidatures_consultant.json");
@@ -19,6 +20,13 @@ async function readConsultants(): Promise<Record<string, unknown>[]> {
 async function writeConsultants(data: unknown[]) {
   await mkdir(path.dirname(CONSULTANTS_FILE), { recursive: true });
   await writeFile(CONSULTANTS_FILE, JSON.stringify(data, null, 2), "utf-8");
+}
+
+async function titresDesEspaces(ids: string[]): Promise<string[]> {
+  let liste: { id: string; titre: string }[] = [];
+  try { liste = JSON.parse(await readFile(path.join(process.cwd(), "private", "espaces.json"), "utf-8")); } catch { /* absent */ }
+  if (!Array.isArray(liste) || liste.length === 0) liste = STATIC_ESPACES.map((e) => ({ id: e.id, titre: e.titre }));
+  return ids.map((id) => liste.find((e) => e.id === id)?.titre ?? "");
 }
 
 async function readAll(): Promise<Record<string, unknown>[]> {
@@ -75,6 +83,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "La photo de profil est obligatoire." }, { status: 400 });
   }
 
+  const ids: string[] = Array.isArray(domainesIds) ? domainesIds.filter((d: unknown) => typeof d === "string").slice(0, 30) : [];
+  const domainesTitres = await titresDesEspaces(ids);
   const all = await readAll();
   const now = new Date().toISOString();
   const entry = {
@@ -85,7 +95,8 @@ export async function POST(req: NextRequest) {
     telephone: telephone.trim(),
     ville: ville.trim(),
     dateNaissance: dateNaissance || undefined,
-    domainesIds: Array.isArray(domainesIds) ? domainesIds.filter((d: unknown) => typeof d === "string").slice(0, 30) : [],
+    domainesIds: ids,
+    domainesTitres,
     photoUrl: photoUrl?.trim() || undefined,
     convention: convention ?? false,
     lu: false,
