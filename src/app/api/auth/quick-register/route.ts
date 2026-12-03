@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { readFile, writeFile, mkdir } from "fs/promises";
 import { randomUUID } from "crypto";
 import path from "path";
+import { hacherCode } from "@/lib/securite-compte";
 
 const USERS_FILE = path.join(process.cwd(), "private", "users.json");
 
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
     lastName: lastName.trim(),
     email: emailLower,
     phone: phone?.trim() ?? "",
-    password: randomUUID(),
+    password: hacherCode(randomUUID()),
     hasPassword: false,
     ebooksAchetes: [],
     formationsAchetees: [],
