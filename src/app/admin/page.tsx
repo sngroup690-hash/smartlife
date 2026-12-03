@@ -4458,6 +4458,15 @@ export default function AdminPanelPage() {
     } catch { /* silencieux */ }
   }
 
+  function voirProfilEnLigne(c: ServerCandidatureConsultant) {
+    const enLigne = (store.consultants as (typeof store.consultants[number] & { candidatureId?: string })[]).find((k) => k.candidatureId === c.id);
+    if (c.statut === "validee" && enLigne) { window.open(`/nos-consultants?profil=${encodeURIComponent(enLigne.id)}`, "_blank"); return; }
+    try {
+      localStorage.setItem("sl-apercu-profil", JSON.stringify({ id: `apercu-${c.id}`, prenom: c.prenom, nom: c.nom, ville: c.ville, anneesExperience: c.anneesExperience, motivation: c.motivation, portfolioUrl: c.portfolioUrl, photoUrl: (c as { photoUrl?: string }).photoUrl, clientsAccompa: 0, entreprisesAccompa: 0, domainesIds: c.domainesIds ?? [] }));
+    } catch { /* stockage plein */ }
+    window.open("/nos-consultants?apercu=1", "_blank");
+  }
+
   async function supprimerCandidatureServeur(id: string, _nomComplet: string) {
     if (confirmSuppr !== id) { setConfirmSuppr(id); setTimeout(() => setConfirmSuppr((v) => (v === id ? null : v)), 5000); return; }
     setConfirmSuppr(null);
@@ -4760,6 +4769,7 @@ export default function AdminPanelPage() {
                         </div>
                         <div className="flex items-center gap-2 flex-shrink-0">
                           <button onClick={() => { store.toggleConsultantActif(c.id); syncConsultantsToServer(useAccompagnementStore.getState().consultants); }} className={`p-2 rounded-lg transition-colors ${c.actif ? "text-emerald-400 hover:bg-emerald-900/30" : "text-gray-800 hover:bg-green-50"}`} title={c.actif ? "Désactiver (masquer du site)" : "Réactiver"}>{c.actif ? <ToggleRight size={20} /> : <ToggleLeft size={20} />}</button>
+                          <a href={`/nos-consultants?profil=${encodeURIComponent(c.id)}`} target="_blank" rel="noopener" className="p-2 text-gray-800 hover:text-green-600 hover:bg-green-50 rounded-lg" title="Voir son profil en ligne"><ExternalLink size={16} /></a>
                           <button onClick={() => { setEditConsultantId(c.id); setShowConsultantForm(false); }} className="p-2 text-gray-800 hover:text-green-600 hover:bg-green-50 rounded-lg"><Pencil size={16} /></button>
                           {confirmDeleteConsultant === c.id ? (
                             <div className="flex gap-1">
@@ -4874,6 +4884,7 @@ export default function AdminPanelPage() {
                           </>
                         )}
                         <button onClick={() => setSelectedCandidatureConsultant(c)} className="flex items-center gap-1.5 px-3 py-2 border border-gray-200 hover:bg-green-50 text-gray-700 rounded-xl text-xs transition-all"><Eye size={13} /> Détails</button>
+                        <button onClick={() => voirProfilEnLigne(c)} className="flex items-center gap-1.5 px-3 py-2 border border-gray-200 hover:bg-amber-50 text-gray-700 rounded-xl text-xs transition-all" title="Voir comment son profil s&apos;affiche sur le site"><ExternalLink size={13} /> Profil en ligne</button>
                         <button onClick={() => supprimerCandidatureServeur(c.id, `${c.prenom} ${c.nom}`)} className={`border rounded-lg transition-all text-xs font-bold ${confirmSuppr === c.id ? "px-3 py-2 bg-red-600 border-red-600 text-white" : "p-2 border-gray-200 hover:bg-red-600 hover:border-red-600 text-gray-500 hover:text-white"}`} title="Supprimer la candidature">{confirmSuppr === c.id ? "Confirmer la suppression" : <Trash2 size={15} />}</button>
                       </div>
                     </div>
@@ -5939,6 +5950,7 @@ export default function AdminPanelPage() {
                   <button onClick={() => { rejeterCandidatureServeur(selectedCandidatureConsultant.id, "Votre candidature a été examinée mais ne correspond pas aux critères actuels."); setSelectedCandidatureConsultant(null); }} className="flex-1 py-3 bg-red-700 hover:bg-red-600 text-gray-900 font-bold rounded-xl flex items-center justify-center gap-2"><XCircle size={16} /> Rejeter</button>
                 </div>
               )}
+              <button onClick={() => voirProfilEnLigne(selectedCandidatureConsultant)} className="w-full py-2.5 border border-green-300 hover:bg-green-50 text-green-700 text-sm font-semibold rounded-xl flex items-center justify-center gap-2"><ExternalLink size={15} /> {selectedCandidatureConsultant.statut === "validee" ? "Voir son profil en ligne" : "Aperçu de son futur profil en ligne"}</button>
               <button onClick={() => supprimerCandidatureServeur(selectedCandidatureConsultant.id, `${selectedCandidatureConsultant.prenom} ${selectedCandidatureConsultant.nom}`)} className="w-full py-2.5 border border-gray-300 hover:bg-red-50 hover:border-red-400 text-gray-600 hover:text-red-700 text-sm font-semibold rounded-xl flex items-center justify-center gap-2"><Trash2 size={15} /> {confirmSuppr === selectedCandidatureConsultant.id ? "Touchez encore pour confirmer la suppression" : "Supprimer cette candidature"}</button>
             </div>
           </div>

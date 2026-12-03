@@ -889,6 +889,27 @@ export default function NosConsultantsPage() {
       .catch(() => {});
   }, []);
 
+  // Ouvert depuis l'admin : ?profil=<id> (consultant en ligne) ou ?apercu=1 (candidature pas encore validée)
+  const [modeApercu, setModeApercu] = useState(false);
+  const [profilDemande, setProfilDemande] = useState<string | null>(null);
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    if (p.get("apercu") === "1") {
+      try {
+        const brut = localStorage.getItem("sl-apercu-profil");
+        if (brut) { setSelectedConsultant(JSON.parse(brut) as ConsultantPublic); setModeApercu(true); }
+      } catch { /* aperçu illisible */ }
+    } else if (p.get("profil")) {
+      setProfilDemande(p.get("profil"));
+    }
+  }, []);
+  useEffect(() => {
+    if (!profilDemande || serverConsultants === null) return;
+    const trouve = [...serverConsultants, ...store.consultants].find((c) => c.id === profilDemande);
+    if (trouve) setSelectedConsultant(trouve as ConsultantPublic);
+    setProfilDemande(null);
+  }, [profilDemande, serverConsultants, store.consultants]);
+
   // Charger les avis quand un consultant est sélectionné
   useEffect(() => {
     if (!selectedConsultant) return;
@@ -1371,12 +1392,17 @@ export default function NosConsultantsPage() {
       {/* ── Modals ── */}
 
       {/* Profil consultant */}
+      {selectedConsultant && modeApercu && (
+        <div className="fixed top-0 inset-x-0 z-[60] bg-[var(--g-jaune)] text-[var(--g-encre)] text-center text-sm font-semibold py-2 px-4">
+          Aperçu admin : ce profil n&apos;est pas encore visible par le public. Il le sera une fois la candidature validée.
+        </div>
+      )}
       {selectedConsultant && (
         <ProfilModal
           consultant={selectedConsultant}
           domaines={domainesNoms(selectedConsultant.domainesIds)}
           reviews={selectedReviews}
-          onClose={() => setSelectedConsultant(null)}
+          onClose={() => { setSelectedConsultant(null); setModeApercu(false); }}
           onDemander={() => setDemandeConsultant(selectedConsultant)}
           onAvis={() => handleAvisClick(selectedConsultant)}
           avisChecking={avisChecking}
