@@ -1574,6 +1574,7 @@ function FormulaireEbook({
               <input type="number" min="0" value={form.originalPrice} onChange={(e) => set("originalPrice", e.target.value)} className={inputCls} placeholder="5000" />
             </div>
           </div>
+          <p className="text-xs text-gray-500 -mt-2">Les prix écrits sur la couverture (prix promo et prix officiel barré) se mettent à jour tout seuls à l&apos;enregistrement, pour les guides dont la couverture a déjà été analysée.</p>
           {priceError && (
             <div className="flex items-center gap-2 text-red-600 text-sm bg-red-50 border border-red-200 rounded-xl px-3 py-2">
               <AlertCircle size={15} className="flex-shrink-0" />
@@ -4176,7 +4177,14 @@ export default function AdminPanelPage() {
         headers: { "Content-Type": "application/json", "x-admin-password": adminSession.password },
         body: JSON.stringify({ ebooks: state.ebooks, overrides: state.ebookOverrides, actif: state.staticEbookActif }),
       });
-      if (res.ok) clearSwDataCache();
+      if (res.ok) {
+        clearSwDataCache();
+        // Couvertures redessinées avec les nouveaux prix : l'admin affiche tout de suite la nouvelle image.
+        const r = await res.json().catch(() => null) as { couvertures?: Record<string, string> } | null;
+        for (const [id, cover] of Object.entries(r?.couvertures || {})) {
+          if (useCatalogueStore.getState().ebooks.some((e) => e.id === id)) useCatalogueStore.getState().modifierEbook(id, { cover });
+        }
+      }
       setEbookSyncStatus(res.ok ? "ok" : "error");
       setTimeout(() => setEbookSyncStatus("idle"), 3000);
     } catch {

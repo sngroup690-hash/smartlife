@@ -3,6 +3,9 @@ import { annoncerNouveauxGuides } from "@/lib/notifications-nouveautes";
 import { readFile, writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { isValidAdminPassword } from "@/lib/admin-auth";
+import { lireGabarit, genererCouverture, adresseCouverture, couvertureDuGabarit } from "@/lib/couverture-prix";
+
+export const runtime = "nodejs";
 
 const FILE = path.join(process.cwd(), "private", "ebooks-data.json");
 
@@ -42,9 +45,36 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // Couvertures : si le prix de vente ou le prix officiel a changé, on réécrit les prix sur l'image.
+  const couvertures = Array.isArray(body.ebooks) ? await mettreAJourCouvertures(body) : {};
+
   await mkdir(path.dirname(FILE), { recursive: true });
   await writeFile(FILE, JSON.stringify(body, null, 2), "utf-8");
   // Nouveau guide visible : prévenir les clients abonnés à sa catégorie, après la réponse.
   after(() => annoncerNouveauxGuides().catch((e) => console.warn("[nouveautés] annonce des guides :", (e as Error).message)));
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, couvertures });
+}
+
+type Livre = { id: string; price?: number; originalPrice?: number; cover?: string };
+
+/** Pour chaque guide qui a un gabarit : la couverture suit toujours le prix de vente et le prix officiel enregistrés. */
+async function mettreAJourCouvertures(body: { ebooks: Livre[]; overrides?: Record<string, Partial<Livre>> }) {
+  const changees: Record<string, string> = {};
+  for (const e of body.ebooks) {
+    try {
+      const o = body.overrides?.[e.id];
+      const cle = o?.cover ? o : e; // là où la couverture est rangée
+      const prix = Number(o?.price ?? e.price), officiel = Number(o?.originalPrice ?? e.originalPrice);
+      if (!(prix > 0) || !(officiel > prix)) continue;
+      const g = await lireGabarit(e.id);
+      if (!g || !couvertureDuGabarit(g, cle.cover)) continue; // couverture remplacée à la main : on n'y touche pas
+      const voulue = adresseCouverture(g, prix, officiel);
+      if (cle.cover === voulue) continue;
+      cle.cover = await genererCouverture(g, prix, officiel);
+      changees[e.id] = cle.cover;
+    } catch (err) {
+      console.warn("[couverture-prix]", e.id, (err as Error).message);
+    }
+  }
+  return changees;
 }
