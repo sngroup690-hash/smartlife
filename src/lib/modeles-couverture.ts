@@ -521,7 +521,7 @@ export async function dessinerFaceLivre(titre: string, photo: Buffer | null, var
       const im = await loadImage(photo);
       const ih = im.height * (1 - rogner);
       const r = Math.max(W / im.width, haut / ih), sw = W / r, sh = haut / r;
-      ctx.drawImage(im, (im.width - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, W, haut);
+      ctx.drawImage(im, (im.width - sw) / 2, (ih - sh) * 0.3, sw, sh, 0, 0, W, haut); // garde le haut (visages)
     } catch { /* sans photo */ }
   }
   const fondu = ctx.createLinearGradient(0, haut - 240, 0, haut + 10);
@@ -529,7 +529,7 @@ export async function dessinerFaceLivre(titre: string, photo: Buffer | null, var
   ctx.fillStyle = fondu; ctx.fillRect(0, haut - 240, W, 250);
   ctx.fillStyle = fonds[0]; ctx.fillRect(0, haut, W, H - haut);
   // Logo en haut
-  await logo(ctx, W / 2, 28, 130, true);
+  await logo(ctx, 80, 22, 96, true); // petit, dans le coin : ne cache pas un visage
   // Bandeau jaune
   ctx.font = "26px M800";
   const lb = ctx.measureText("GUIDE PRATIQUE").width + 50;
