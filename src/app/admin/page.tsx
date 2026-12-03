@@ -1482,7 +1482,7 @@ function FormulaireEbook({
               {form.title ? (
                 <>
                   <UploadCover ebookId={effectiveId} currentCover={form.cover} onUploaded={(url) => set("cover", url)} onDeleted={() => set("cover", "")} />
-                  <ChoixModeleCouverture adminPassword={adminPassword || ""} titre={form.title} description={form.description}
+                  <ChoixModeleCouverture adminPassword={adminPassword || ""} ebookId={effectiveId} titre={form.title} description={form.description}
                     prix={form.price} prixOfficiel={form.originalPrice} coverActuelle={form.cover} onChoisi={(url) => set("cover", url)} />
                 </>
               ) : (

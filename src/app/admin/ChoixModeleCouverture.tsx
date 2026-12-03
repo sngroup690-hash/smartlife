@@ -15,8 +15,9 @@ function premierePhrase(t: string) {
   return (m ? m[0] : b.slice(0, 180)).trim();
 }
 
-export default function ChoixModeleCouverture({ adminPassword, titre, description, prix, prixOfficiel, coverActuelle, onChoisi }: {
+export default function ChoixModeleCouverture({ adminPassword, ebookId, titre, description, prix, prixOfficiel, coverActuelle, onChoisi }: {
   adminPassword: string;
+  ebookId: string;
   titre: string;
   description: string;
   prix: string;
@@ -42,6 +43,8 @@ export default function ChoixModeleCouverture({ adminPassword, titre, descriptio
   const [propositions, setPropositions] = useState<string[] | null>(null);
   const [tousLesModeles, setTousLesModeles] = useState(false);
   const [autoEnCours, setAutoEnCours] = useState(false);
+  const [version, setVersion] = useState(0);
+  const [envoiPhoto, setEnvoiPhoto] = useState(false);
   const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Couverture déjà faite avec un modèle : on reprend ses réglages.
@@ -88,7 +91,7 @@ export default function ChoixModeleCouverture({ adminPassword, titre, descriptio
     }, 600);
     return () => { if (minuteur.current) clearTimeout(minuteur.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ouvert, modele, t, accroche, points, bandeau, image, image3d, prix, prixOfficiel, imageGardee, cle]);
+  }, [ouvert, modele, t, accroche, points, bandeau, image, image3d, prix, prixOfficiel, imageGardee, cle, version]);
 
   // Petites images des 5 modèles, avec le titre du guide.
   useEffect(() => {
@@ -102,7 +105,7 @@ export default function ChoixModeleCouverture({ adminPassword, titre, descriptio
     })();
     return () => { fini = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ouvert, image, imageGardee, cle]);
+  }, [ouvert, image, imageGardee, cle, version]);
 
   // Couverture automatique : le site crée la face du livre à partir du titre, puis propose 7 modèles.
   async function creerAutomatiquement() {
@@ -146,6 +149,41 @@ export default function ChoixModeleCouverture({ adminPassword, titre, descriptio
     }
   }
 
+  // Remplacer seulement la photo du livre : le titre et le dessin restent.
+  async function remplacerPhoto(fichier: File) {
+    setEnvoiPhoto(true); setEtat(""); setMessage("Remplacement de la photo…");
+    try {
+      const f = formulaire(false);
+      f.delete("sansImage"); f.set("remplacerPhoto", "1"); f.set("image", fichier, fichier.name);
+      const r = await fetch("/api/admin/couverture-modele", { method: "POST", headers: { "x-admin-password": adminPassword }, body: f });
+      const d = await r.json();
+      if (!r.ok || !d.cle) throw new Error(d.error || "Remplacement impossible");
+      setCle(d.cle); setImage(null); setImage3d(false); setImageGardee(true); setVignettes({}); setVersion((v) => v + 1);
+      setMessage("Photo remplacée. Cliquez sur « Utiliser cette couverture » pour la garder.");
+    } catch (e) {
+      setEtat("erreur"); setMessage((e as Error).message);
+    } finally {
+      setEnvoiPhoto(false);
+    }
+  }
+
+  // Remplacer toute la couverture par une image déjà prête (sans modèle).
+  async function remplacerTout(fichier: File) {
+    if (!ebookId) { setEtat("erreur"); setMessage("Enregistrez d'abord le guide."); return; }
+    setEtat("enregistrement"); setMessage("Envoi de votre couverture…");
+    try {
+      const f = new FormData();
+      f.append("ebookId", ebookId); f.append("file", fichier);
+      const r = await fetch("/api/admin/upload-cover", { method: "POST", headers: { "x-admin-password": adminPassword }, body: f });
+      const d = await r.json();
+      if (!r.ok || !d.url) throw new Error(d.error || "Envoi impossible");
+      onChoisi(`${d.url}?v=${Date.now()}`);
+      setEtat("ok"); setMessage("Votre image remplace toute la couverture. Pensez à enregistrer le guide."); setOuvert(false);
+    } catch (e) {
+      setEtat("erreur"); setMessage((e as Error).message);
+    }
+  }
+
   async function utiliser() {
     setEtat("enregistrement"); setMessage("");
     try {
@@ -173,6 +211,12 @@ export default function ChoixModeleCouverture({ adminPassword, titre, descriptio
           className="w-full px-4 py-3 rounded-xl border-2 border-dashed border-green-400 bg-green-50 text-green-800 font-bold text-sm hover:bg-green-100">
           Créer la couverture avec un modèle (avec ma propre image)
         </button>
+        <label className="block w-full px-4 py-3 rounded-xl border-2 border-gray-900 text-gray-900 font-bold text-sm text-center cursor-pointer hover:bg-gray-50">
+          Remplacer toute la couverture par mon image
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) void remplacerTout(f); e.target.value = ""; }} />
+        </label>
+        {etat === "ok" && message && <p className="text-xs text-green-700">{message}</p>}
         {etat === "erreur" && message && <p className="text-xs text-red-600">{message}</p>}
       </div>
     );
@@ -198,7 +242,19 @@ export default function ChoixModeleCouverture({ adminPassword, titre, descriptio
           </button>
         )}
       </div>
-      {autoEnCours && <p className="text-xs text-green-700">{message}</p>}
+      <div className="flex flex-wrap gap-2">
+        <label className={`px-4 py-2 rounded-lg bg-gray-900 text-white text-xs font-bold cursor-pointer ${envoiPhoto ? "opacity-50 pointer-events-none" : ""}`}>
+          {envoiPhoto ? "Remplacement…" : "Remplacer la photo (garder le titre et le design)"}
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) void remplacerPhoto(f); e.target.value = ""; }} />
+        </label>
+        <label className="px-4 py-2 rounded-lg border-2 border-gray-900 text-gray-900 text-xs font-bold cursor-pointer">
+          Remplacer toute la couverture par mon image
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) void remplacerTout(f); e.target.value = ""; }} />
+        </label>
+      </div>
+      {(autoEnCours || envoiPhoto) && <p className="text-xs text-green-700">{message}</p>}
 
       <div>
         <p className="text-xs font-semibold text-gray-700 mb-2">1. Choisissez un modèle</p>
@@ -271,7 +327,7 @@ export default function ChoixModeleCouverture({ adminPassword, titre, descriptio
             className="w-full mt-3 px-4 py-3 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold text-sm disabled:opacity-50">
             {etat === "enregistrement" ? "Fabrication…" : "Utiliser cette couverture"}
           </button>
-          {message && !autoEnCours && <p className={`text-xs mt-2 ${etat === "erreur" ? "text-red-600" : "text-green-700"}`}>{message}</p>}
+          {message && !autoEnCours && !envoiPhoto && <p className={`text-xs mt-2 ${etat === "erreur" ? "text-red-600" : "text-green-700"}`}>{message}</p>}
         </div>
       </div>
     </div>

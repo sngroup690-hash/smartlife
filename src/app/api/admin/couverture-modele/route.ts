@@ -7,8 +7,8 @@ import { dessinerCouverture, dessinerFaceLivre } from "@/lib/modeles-couverture"
 import { photoDuTitre } from "@/lib/couverture-auto";
 import { MODELES_COUVERTURE } from "@/lib/modeles-couverture-liste";
 import {
-  lireConfig, enregistrerConfig, enregistrerImage, imageDe, nouvelleCle, prixAffiches,
-  fabriquerCouvertureModele, type ConfigModele,
+  lireConfig, enregistrerConfig, enregistrerImage, nouvelleCle, prixAffiches,
+  fabriquerCouvertureModele, refaireFace, faceApercu, type ConfigModele,
 } from "@/lib/couverture-modele-stockage";
 
 export const runtime = "nodejs";
@@ -42,7 +42,8 @@ export async function POST(req: NextRequest) {
     const face = await dessinerFaceLivre(titre, photo?.image ?? null, graine % 3, photo?.rogner ?? 0);
     const cle = nouvelleCle();
     const ids = MODELES_COUVERTURE.map((m) => m.id).sort(() => Math.random() - 0.5).slice(0, 7);
-    const cfgAuto: ConfigModele = { modele: ids[0], titre, accroche: "", points: [], image3d: false };
+    const cfgAuto: ConfigModele = { modele: ids[0], titre, accroche: "", points: [], image3d: false, face: { titre, variante: graine % 3, rogner: photo?.rogner ?? 0 } };
+    if (photo) cfgAuto.face!.photo = await enregistrerImage(cle, photo.image, "jpg");
     cfgAuto.image = await enregistrerImage(cle, face, "jpg");
     await enregistrerConfig(cle, cfgAuto);
     return NextResponse.json({ success: true, cle, propositions: ids, avecPhoto: !!photo });
@@ -74,17 +75,29 @@ export async function POST(req: NextRequest) {
   }
   const garder = f.get("sansImage") !== "1";
 
+  // Remplacer seulement la photo de la face du livre (le titre et le dessin restent).
+  if (f.get("remplacerPhoto") === "1") {
+    if (!nouvelle) return NextResponse.json({ error: "Choisissez une photo." }, { status: 400 });
+    const cleP = ancienne ? texte("cle", 20) : nouvelleCle();
+    const base: ConfigModele = ancienne ?? { ...cfg };
+    const maj = await refaireFace(cleP, { ...base, face: base.face ?? { titre: cfg.titre, variante: 0, rogner: 0 } }, cfg.titre || base.titre, nouvelle);
+    await enregistrerConfig(cleP, maj);
+    return NextResponse.json({ success: true, cle: cleP });
+  }
+
   if (f.get("apercu") === "1") {
     const a = prixAffiches(prix, officiel);
-    const image = nouvelle?.donnees ?? (garder ? await imageDe(ancienne) : null);
+    const image = nouvelle?.donnees ?? (garder ? await faceApercu(ancienne, cfg.titre) : null);
     const png = await dessinerCouverture({ ...cfg, prix: a.prix, prixOfficiel: a.officiel, image }, 540);
     return new Response(new Uint8Array(png), { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
   }
 
   const cle = ancienne ? texte("cle", 20) : nouvelleCle();
-  if (nouvelle) cfg.image = await enregistrerImage(cle, nouvelle.donnees, nouvelle.ext);
-  else if (garder && ancienne?.image) cfg.image = ancienne.image;
-  await enregistrerConfig(cle, cfg);
-  const cover = await fabriquerCouvertureModele(cle, cfg, prix, officiel);
+  let final: ConfigModele = cfg;
+  if (nouvelle) final.image = await enregistrerImage(cle, nouvelle.donnees, nouvelle.ext);
+  else if (garder && ancienne?.face) final = await refaireFace(cle, { ...cfg, face: ancienne.face }, cfg.titre);
+  else if (garder && ancienne?.image) final.image = ancienne.image;
+  await enregistrerConfig(cle, final);
+  const cover = await fabriquerCouvertureModele(cle, final, prix, officiel);
   return NextResponse.json({ success: true, cle, cover });
 }

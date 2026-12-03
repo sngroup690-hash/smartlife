@@ -3,12 +3,14 @@
 import { createHash, randomBytes } from "crypto";
 import { readFile, writeFile, mkdir, access } from "fs/promises";
 import path from "path";
-import { dessinerCouverture, type DonneesCouverture } from "@/lib/modeles-couverture";
+import { dessinerCouverture, dessinerFaceLivre, type DonneesCouverture } from "@/lib/modeles-couverture";
 
 const DOSSIER = path.join(process.cwd(), "private", "couvertures-modeles");
 const COUVERTURES = path.join(process.cwd(), "public", "covers");
 
-export type ConfigModele = Omit<DonneesCouverture, "image" | "prix" | "prixOfficiel"> & { image?: string };
+/** Face du livre dessinée par le site (titre + photo) : on garde la photo pour pouvoir la remplacer ou changer le titre. */
+export type FaceLivre = { titre: string; photo?: string; variante: number; rogner: number };
+export type ConfigModele = Omit<DonneesCouverture, "image" | "prix" | "prixOfficiel"> & { image?: string; face?: FaceLivre };
 
 export const nouvelleCle = () => randomBytes(6).toString("hex");
 const cleValide = (c: string) => /^[a-f0-9]{12}$/.test(c);
@@ -30,9 +32,28 @@ export async function enregistrerImage(cle: string, donnees: Buffer, ext: string
   return nom;
 }
 
+async function fichierGarde(nom: string | undefined): Promise<Buffer | null> {
+  if (!nom || !/^[\w.-]+$/.test(nom)) return null;
+  try { return await readFile(path.join(DOSSIER, nom)); } catch { return null; }
+}
+
 export async function imageDe(cfg: ConfigModele | null): Promise<Buffer | null> {
-  if (!cfg?.image || !/^[\w.-]+$/.test(cfg.image)) return null;
-  try { return await readFile(path.join(DOSSIER, cfg.image)); } catch { return null; }
+  return fichierGarde(cfg?.image);
+}
+
+/** Redessine la face du livre (nouvelle photo et/ou nouveau titre) et la garde comme image du livre. */
+export async function refaireFace(cle: string, cfg: ConfigModele, titre: string, photo?: { donnees: Buffer; ext: string }): Promise<ConfigModele> {
+  const face: FaceLivre = cfg.face ? { ...cfg.face } : { titre, variante: 0, rogner: 0 };
+  if (photo) { face.photo = await enregistrerImage(cle, photo.donnees, photo.ext); face.rogner = 0; }
+  face.titre = titre;
+  const png = await dessinerFaceLivre(titre, await fichierGarde(face.photo), face.variante, face.rogner);
+  return { ...cfg, image: await enregistrerImage(cle, png, "jpg"), face, image3d: false };
+}
+
+/** Face à jour pour un aperçu (titre changé) sans rien enregistrer. */
+export async function faceApercu(cfg: ConfigModele | null, titre: string): Promise<Buffer | null> {
+  if (!cfg?.face || cfg.face.titre === titre) return imageDe(cfg);
+  return dessinerFaceLivre(titre, await fichierGarde(cfg.face.photo), cfg.face.variante, cfg.face.rogner);
 }
 
 /** Prix officiel cohérent même s'il n'est pas encore rempli (la couverture sera refaite à l'enregistrement). */
