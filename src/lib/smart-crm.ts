@@ -2,7 +2,7 @@
 // Enregistre les contacts dans le CRM et dans les contacts Google du téléphone.
 
 const SUPABASE_URL = (
-  process.env.SMART_SUPABASE_URL || "https://rzaepmvnkzmrhgdesssv.supabase.co"
+  process.env.SMART_SUPABASE_URL || "https://base.smartbookcm.com"   // base sur le serveur Hostinger depuis le 07/12/2026
 ).replace(/\/$/, "");
 const SUPABASE_KEY = process.env.SMART_SUPABASE_SERVICE_KEY || "";
 
